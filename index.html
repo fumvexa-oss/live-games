@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LIVE Games</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 20%,#2a1660,#0b0620 60%,#05030f);color:#fff;
+font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;justify-content:center;padding:28px 18px}
+main{width:100%;max-width:460px}
+h1{font-size:40px;line-height:1.05;margin:10px 0 6px;font-weight:900;letter-spacing:-.5px}
+p{color:#cbbfff;margin:0 0 22px}
+label{display:block;font-weight:800;margin-bottom:8px}
+.in{display:flex;align-items:center;background:#160f35;border:2px solid #4a3a91;border-radius:14px;padding:0 14px}
+.in span{color:#9d8cff;font-weight:800;font-size:18px}
+input{flex:1;min-width:0;background:none;border:0;color:#fff;font:700 18px system-ui;padding:15px 8px;outline:none}
+.games{display:grid;gap:14px;margin-top:22px}
+a.game{display:block;text-decoration:none;color:#fff;border-radius:18px;padding:18px;border:2px solid transparent}
+a.game b{display:block;font-size:22px;font-weight:900}
+a.game small{color:rgba(255,255,255,.8);font-size:15px}
+.arena{background:linear-gradient(135deg,#5b2bd6,#2c1670);border-color:#8a63ff}
+.printer{background:linear-gradient(135deg,#0f5d73,#122a55);border-color:#5ef2ff}
+a.game:focus-visible{outline:3px solid #ffd54a;outline-offset:3px}
+.off{opacity:.45;pointer-events:none}
+ol{color:#cbbfff;padding-left:20px;margin:26px 0 0}
+li{margin-bottom:6px}
+</style>
+</head>
+<body>
+<main>
+<h1>LIVE Games</h1>
+<p>Your viewers' comments and gifts control the game. No laptop needed.</p>
+<label for="u">Your TikTok username</label>
+<div class="in"><span>@</span><input id="u" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="noxveil183"></div>
+<div class="games" id="games">
+<a class="game arena" id="ga" href="#"><b>⚔️ Face Arena</b><small>Comment to join, gifts give powers</small></a>
+<a class="game printer" id="gp" href="#"><b>🖨 Gift Printer</b><small>Every gift prints the viewer's photo</small></a>
+</div>
+<ol>
+<li>Pick a game. Tap the screen once for sound.</li>
+<li>TikTok → + → LIVE → Mobile gaming → Go LIVE → Start Broadcast.</li>
+<li>Come back to this tab. The top-left text says "connected" within ~15 s.</li>
+</ol>
+</main>
+<script>
+{
+const u=document.getElementById('u'), games=document.getElementById('games');
+try{ u.value=localStorage.getItem('live_user')||''; }catch(e){}
+const update=()=>{
+const name=u.value.trim().replace(/^@/,'');
+try{ localStorage.setItem('live_user',name); }catch(e){}
+const q='?user='+encodeURIComponent(name)+'&clean&dot';
+document.getElementById('ga').href='/arena'+q;
+document.getElementById('gp').href='/printer'+q;
+games.classList.toggle('off',!name);
+};
+u.addEventListener('input',update); update();
+}
+</script>
+</body>
+</html>
