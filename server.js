@@ -47,7 +47,7 @@ const pick = (...v) => v.find(x => x !== undefined && x !== null && x !== '');
 const who = d => {
   const u = d.user || {};
   const pic = u.profilePicture || {};
-  return { uniqueId: pick(u.uniqueId, u.displayId, d.uniqueId, 'viewer'), nickname: pick(u.nickname, u.uniqueId, d.nickname, 'viewer'),
+  return { uniqueId: String(pick(u.uniqueId, u.displayId, u.userId, u.id, d.uniqueId, 'viewer')), nickname: pick(u.nickname, u.uniqueId, d.nickname, 'viewer'),
     profilePictureUrl: pick((pic.url || pic.urls || pic.urlList || [])[0], u.profilePictureUrl, d.profilePictureUrl, '') };
 };
 const sampled = {};
