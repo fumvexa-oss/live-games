@@ -54,7 +54,7 @@ let rawLogged = 0;
 function handleEuler(user, m) {
   const t = String(m.type || m.method || m.name || m.event || '').toLowerCase();
   const d = m.data || m.payload || m.message || m;
-  if (rawLogged < 6) { rawLogged++; console.log(`[${user}] sample`, t, JSON.stringify(d).slice(0, 400)); }
+  if (rawLogged < 10 && !t.includes('workerinfo')) { rawLogged++; console.log(`[${user}] sample`, t, JSON.stringify(d).slice(0, 400)); }
   if (t.includes('gift')) {
     const g = d.giftDetails || d.gift || {}, x = d.extendedGiftInfo || {};
     const giftType = pick(g.giftType, g.type, d.giftType, 0);
@@ -82,15 +82,16 @@ function startTikTok(user) {
     let got = false;
     ws.on('message', raw => {
       let data; try { data = JSON.parse(String(raw)); } catch (e) { return; }
-      if (!got) { got = true; status(user, `✅ connected to @${user}'s LIVE`); }
       const list = Array.isArray(data.messages) ? data.messages : Array.isArray(data) ? data : [data];
+      const real = list.filter(m => !/workerinfo/i.test(String(m.type || m.method || m.name || '')));
+      if (!got && real.length) { got = true; status(user, `✅ connected to @${user}'s LIVE`); }
       for (const m of list) { try { handleEuler(user, m); } catch (e) { console.log(`[${user}] parse error`, e.message); } }
     });
     ws.on('close', (code, reason) => {
       if (room.conn !== ws) return;
       console.log(`[${user}] euler closed`, code, String(reason || '').slice(0, 200));
       status(user, got ? 'LIVE ended — waiting…' : `waiting for @${user} to go LIVE…`);
-      retry(user, got ? 10000 : 30000);
+      retry(user, got ? 10000 : 45000);   // not live yet: check every 45s (free plan has a daily request limit)
     });
     ws.on('error', e => console.log(`[${user}] euler error`, String(e.message).slice(0, 200)));
   };
