@@ -2,9 +2,9 @@
 // Phone opens  https://<your-app>.onrender.com  -> types username -> picks a game.
 const http = require('http'), fs = require('fs'), path = require('path');
 const { WebSocketServer } = require('ws');
-let TTLC = null;   // tiktok-live-connector v2 (loaded with import(), works for ESM and CJS builds)
-import('tiktok-live-connector').then(m => { TTLC = m.TikTokLiveConnection ? m : (m.default || m); console.log('TikTok reader loaded'); })
-  .catch(e => console.log('tiktok-live-connector not loaded - test events only:', e.message));
+const WebSocket = require('ws');
+// TikTok LIVE events come from Euler Stream's cloud WebSocket (free Community plan, needs SIGN_API_KEY)
+const EULER_WS = process.env.EULER_WS || 'wss://ws.eulerstream.com';
 
 const PORT = process.env.PORT || 8787;
 const PAGES = { '/': 'index.html', '/arena': 'arena.html', '/printer': 'printer.html' };
@@ -50,37 +50,49 @@ const who = d => {
   return { uniqueId: pick(u.uniqueId, u.displayId, d.uniqueId, 'viewer'), nickname: pick(u.nickname, u.uniqueId, d.nickname, 'viewer'),
     profilePictureUrl: pick((pic.url || pic.urls || pic.urlList || [])[0], u.profilePictureUrl, d.profilePictureUrl, '') };
 };
+let rawLogged = 0;
+function handleEuler(user, m) {
+  const t = String(m.type || m.method || m.name || m.event || '').toLowerCase();
+  const d = m.data || m.payload || m.message || m;
+  if (rawLogged < 6) { rawLogged++; console.log(`[${user}] sample`, t, JSON.stringify(d).slice(0, 400)); }
+  if (t.includes('gift')) {
+    const g = d.giftDetails || d.gift || {}, x = d.extendedGiftInfo || {};
+    const giftType = pick(g.giftType, g.type, d.giftType, 0);
+    if (+giftType === 1 && !d.repeatEnd) return;            // streak still running
+    broadcast(user, { type: 'gift', ...who(d), giftName: pick(g.giftName, g.name, x.name, d.giftName, 'Gift'),
+      diamondCount: +pick(g.diamondCount, g.diamond_count, x.diamond_count, d.diamondCount, 1), repeatCount: +pick(d.repeatCount, d.comboCount, 1) });
+  } else if (t.includes('chat')) broadcast(user, { type: 'chat', ...who(d), comment: pick(d.comment, d.content, '') });
+  else if (t.includes('like')) broadcast(user, { type: 'like', ...who(d), likeCount: +pick(d.likeCount, d.count, 1) });
+  else if (t.includes('social') || t.includes('follow')) broadcast(user, { type: 'follow', ...who(d) });
+  else if (t.includes('control') && /end|3/.test(String(pick(d.action, '')))) status(user, 'LIVE ended');
+}
 function startTikTok(user) {
   const room = rooms.get(user);
   if (!room || room.started || !user) return;
-  if (!TTLC) { status(user, 'starting TikTok reader…'); return setTimeout(() => startTikTok(user), 3000); }
   room.started = true;
+  const key = process.env.SIGN_API_KEY;
+  if (!key) { status(user, 'test mode (no API key set)'); return; }
   const attempt = () => {
     if (!rooms.has(user)) return;
     const old = room.conn; room.conn = null;
-    if (old) { try { old.removeAllListeners && old.removeAllListeners(); old.disconnect(); } catch (e) {} }
-    const opts = { enableExtendedGiftInfo: true };
-    if (process.env.SIGN_API_KEY) opts.signApiKey = process.env.SIGN_API_KEY;
-    const conn = new TTLC.TikTokLiveConnection(user, opts);
-    room.conn = conn;
-    conn.on('chat', d => broadcast(user, { type: 'chat', ...who(d), comment: d.comment }));
-    conn.on('like', d => broadcast(user, { type: 'like', ...who(d), likeCount: d.likeCount }));
-    conn.on('follow', d => broadcast(user, { type: 'follow', ...who(d) }));
-    conn.on('gift', d => {
-      const g = d.giftDetails || {}, x = d.extendedGiftInfo || {};
-      const giftType = pick(g.giftType, d.giftType, 0);
-      if (giftType === 1 && !d.repeatEnd) return;   // streak still running
-      broadcast(user, { type: 'gift', ...who(d), giftName: pick(g.giftName, x.name, d.giftName, 'Gift'),
-        diamondCount: +pick(g.diamondCount, x.diamond_count, d.diamondCount, 1), repeatCount: +pick(d.repeatCount, 1) });
-    });
-    const live = () => room.conn === conn;
-    conn.on('streamEnd', () => { if (!live()) return; status(user, 'LIVE ended'); retry(user, 15000); });
-    conn.on('disconnected', () => { if (live() && rooms.has(user)) { status(user, 'reconnecting…'); retry(user, 10000); } });
-    conn.on('error', e => console.log(`[${user}] error`, String((e && (e.info || e.message)) || e).slice(0, 200)));
+    if (old) { try { old.removeAllListeners(); old.terminate(); } catch (e) {} }
     status(user, `waiting for @${user} to go LIVE…`);
-    conn.connect()
-      .then(st => status(user, `✅ connected to @${user}'s LIVE`))
-      .catch(e => { status(user, `waiting for @${user} to go LIVE…`); console.log(`[${user}]`, String((e && e.message) || e).slice(0, 200)); retry(user, 15000); });
+    const ws = new WebSocket(`${EULER_WS}?uniqueId=${encodeURIComponent(user)}&apiKey=${encodeURIComponent(key)}`);
+    room.conn = ws;
+    let got = false;
+    ws.on('message', raw => {
+      let data; try { data = JSON.parse(String(raw)); } catch (e) { return; }
+      if (!got) { got = true; status(user, `✅ connected to @${user}'s LIVE`); }
+      const list = Array.isArray(data.messages) ? data.messages : Array.isArray(data) ? data : [data];
+      for (const m of list) { try { handleEuler(user, m); } catch (e) { console.log(`[${user}] parse error`, e.message); } }
+    });
+    ws.on('close', (code, reason) => {
+      if (room.conn !== ws) return;
+      console.log(`[${user}] euler closed`, code, String(reason || '').slice(0, 200));
+      status(user, got ? 'LIVE ended — waiting…' : `waiting for @${user} to go LIVE…`);
+      retry(user, got ? 10000 : 30000);
+    });
+    ws.on('error', e => console.log(`[${user}] euler error`, String(e.message).slice(0, 200)));
   };
   room.attempt = attempt; attempt();
 }
@@ -90,7 +102,7 @@ function retry(user, ms) {
 }
 function closeRoom(user) {
   const room = rooms.get(user); if (!room) return;
-  clearTimeout(room.retry); try { room.conn && room.conn.disconnect(); } catch (e) {}
+  clearTimeout(room.retry); try { room.conn && (room.conn.removeAllListeners(), room.conn.terminate()); } catch (e) {}
   rooms.delete(user); console.log(`[${user}] closed`);
 }
 

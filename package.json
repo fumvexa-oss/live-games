@@ -4,5 +4,5 @@
   "private": true,
   "scripts": { "start": "node server.js" },
   "engines": { "node": ">=20" },
-  "dependencies": { "tiktok-live-connector": "^2.5.0", "ws": "^8.16.0" }
+  "dependencies": { "ws": "^8.16.0" }
 }
