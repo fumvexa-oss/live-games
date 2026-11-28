@@ -2,9 +2,9 @@
 // Phone opens  https://<your-app>.onrender.com  -> types username -> picks a game.
 const http = require('http'), fs = require('fs'), path = require('path');
 const { WebSocketServer } = require('ws');
-let WebcastPushConnection = null;
-try { ({ WebcastPushConnection } = require('tiktok-live-connector')); }
-catch (e) { console.log('tiktok-live-connector not installed - test events only'); }
+let TTLC = null;   // tiktok-live-connector v2 (loaded with import(), works for ESM and CJS builds)
+import('tiktok-live-connector').then(m => { TTLC = m.TikTokLiveConnection ? m : (m.default || m); console.log('TikTok reader loaded'); })
+  .catch(e => console.log('tiktok-live-connector not loaded - test events only:', e.message));
 
 const PORT = process.env.PORT || 8787;
 const PAGES = { '/': 'index.html', '/arena': 'arena.html', '/printer': 'printer.html' };
@@ -43,30 +43,44 @@ function broadcast(user, obj) {
 }
 const status = (user, text) => { const r = rooms.get(user); if (r) r.statusText = text; broadcast(user, { type: 'status', text }); console.log(`[${user}] ${text}`); };
 
+const pick = (...v) => v.find(x => x !== undefined && x !== null && x !== '');
+const who = d => {
+  const u = d.user || {};
+  const pic = u.profilePicture || {};
+  return { uniqueId: pick(u.uniqueId, u.displayId, d.uniqueId, 'viewer'), nickname: pick(u.nickname, u.uniqueId, d.nickname, 'viewer'),
+    profilePictureUrl: pick((pic.url || pic.urls || pic.urlList || [])[0], u.profilePictureUrl, d.profilePictureUrl, '') };
+};
 function startTikTok(user) {
   const room = rooms.get(user);
-  if (!room || room.conn || !WebcastPushConnection || !user) { if (!WebcastPushConnection) status(user, 'test mode (no TikTok library)'); return; }
-  const key = process.env.SIGN_API_KEY;
-  const opts = { enableExtendedGiftInfo: false };
-  if (key) opts.signProviderOptions = { params: { apiKey: key }, headers: { 'x-api-key': key, 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36' } };
-  const conn = new WebcastPushConnection(user, opts);
-  room.conn = conn;
-  const who = d => ({ uniqueId: d.uniqueId, nickname: d.nickname, profilePictureUrl: d.profilePictureUrl });
-  conn.on('chat', d => broadcast(user, { type: 'chat', ...who(d), comment: d.comment }));
-  conn.on('like', d => broadcast(user, { type: 'like', ...who(d), likeCount: d.likeCount }));
-  conn.on('follow', d => broadcast(user, { type: 'follow', ...who(d) }));
-  conn.on('gift', d => {
-    if (d.giftType === 1 && !d.repeatEnd) return;
-    broadcast(user, { type: 'gift', ...who(d), giftName: d.giftName, diamondCount: d.diamondCount, repeatCount: d.repeatCount || 1 });
-  });
-  conn.on('streamEnd', () => { status(user, 'LIVE ended'); retry(user, 15000); });
-  conn.on('disconnected', () => { if (rooms.has(user)) { status(user, 'reconnecting…'); retry(user, 5000); } });
+  if (!room || room.started || !user) return;
+  if (!TTLC) { status(user, 'starting TikTok reader…'); return setTimeout(() => startTikTok(user), 3000); }
+  room.started = true;
   const attempt = () => {
     if (!rooms.has(user)) return;
+    const old = room.conn; room.conn = null;
+    if (old) { try { old.removeAllListeners && old.removeAllListeners(); old.disconnect(); } catch (e) {} }
+    const opts = { enableExtendedGiftInfo: true };
+    if (process.env.SIGN_API_KEY) opts.signApiKey = process.env.SIGN_API_KEY;
+    const conn = new TTLC.TikTokLiveConnection(user, opts);
+    room.conn = conn;
+    conn.on('chat', d => broadcast(user, { type: 'chat', ...who(d), comment: d.comment }));
+    conn.on('like', d => broadcast(user, { type: 'like', ...who(d), likeCount: d.likeCount }));
+    conn.on('follow', d => broadcast(user, { type: 'follow', ...who(d) }));
+    conn.on('gift', d => {
+      const g = d.giftDetails || {}, x = d.extendedGiftInfo || {};
+      const giftType = pick(g.giftType, d.giftType, 0);
+      if (giftType === 1 && !d.repeatEnd) return;   // streak still running
+      broadcast(user, { type: 'gift', ...who(d), giftName: pick(g.giftName, x.name, d.giftName, 'Gift'),
+        diamondCount: +pick(g.diamondCount, x.diamond_count, d.diamondCount, 1), repeatCount: +pick(d.repeatCount, 1) });
+    });
+    const live = () => room.conn === conn;
+    conn.on('streamEnd', () => { if (!live()) return; status(user, 'LIVE ended'); retry(user, 15000); });
+    conn.on('disconnected', () => { if (live() && rooms.has(user)) { status(user, 'reconnecting…'); retry(user, 10000); } });
+    conn.on('error', e => console.log(`[${user}] error`, String((e && (e.info || e.message)) || e).slice(0, 200)));
     status(user, `waiting for @${user} to go LIVE…`);
     conn.connect()
-      .then(s => status(user, `✅ connected to @${user}'s LIVE`))
-      .catch(e => { status(user, `waiting for @${user} to go LIVE…`); console.log(`[${user}]`, String(e.message).slice(0, 160)); retry(user, 15000); });
+      .then(st => status(user, `✅ connected to @${user}'s LIVE`))
+      .catch(e => { status(user, `waiting for @${user} to go LIVE…`); console.log(`[${user}]`, String((e && e.message) || e).slice(0, 200)); retry(user, 15000); });
   };
   room.attempt = attempt; attempt();
 }
