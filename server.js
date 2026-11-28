@@ -8,17 +8,21 @@ catch (e) { console.log('tiktok-live-connector not installed - test events only'
 
 const PORT = process.env.PORT || 8787;
 const PAGES = { '/': 'index.html', '/arena': 'arena.html', '/printer': 'printer.html' };
+const VERSION = process.env.RENDER_GIT_COMMIT || String(Date.now());
+// pages check /version and reload themselves after a new deploy
+const AUTO_RELOAD = `<script>(()=>{let v=null;setInterval(async()=>{try{const r=await fetch('/version',{cache:'no-store'});if(!r.ok)return;const t=(await r.text()).trim();if(v&&t&&t!==v)location.reload();if(t)v=t;}catch(e){}},20000);})();</script>`;
 const rooms = new Map();   // username -> { clients:Set, conn, retry, live, closeTimer }
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/health') { res.writeHead(200); return res.end('ok'); }
+  if (url.pathname === '/version') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); return res.end(VERSION); }
   if (url.pathname === '/test') {            // /test?user=name&type=chat|gift&name=Bob&coins=30
     const user = clean(url.searchParams.get('user'));
     const name = url.searchParams.get('name') || 'TestViewer';
     const type = url.searchParams.get('type') || 'chat';
     const coins = +url.searchParams.get('coins') || 1;
-    broadcast(user, type === 'gift'
+    broadcast(user, type === 'like' ? { type: 'like', uniqueId: name, nickname: name, likeCount: +url.searchParams.get('count') || 15 } : type === 'gift'
       ? { type: 'gift', uniqueId: name, nickname: name, giftName: url.searchParams.get('gift') || 'Rose', diamondCount: coins, repeatCount: 1 }
       : { type, uniqueId: name, nickname: name, comment: 'hi', likeCount: 5 });
     res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(`sent ${type} to ${user}`);
@@ -27,7 +31,7 @@ const server = http.createServer((req, res) => {
   if (!file) { res.writeHead(404); return res.end('not found'); }
   fs.readFile(path.join(__dirname, file), (err, data) => {
     if (err) { res.writeHead(500); return res.end('missing ' + file); }
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(data);
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(String(data).replace('</body>', AUTO_RELOAD + '</body>'));
   });
 });
 

@@ -29,6 +29,9 @@ max-width:96vw;background:rgba(10,12,24,.82);border:1px solid #2b3150;border-rad
 <button data-g="mythic" class="hot">💎 Mythic (1000)</button>
 <button data-g="cosmic" class="gold">🌌 Cosmic (29999)</button>
 <button data-g="rush">⚡ 8-gift rush</button>
+<button data-g="levelup">⬆ Level-up demo</button>
+<button data-g="captain">👑 Captain fight</button>
+<button data-g="likes">❤️ 300 likes</button>
 <button id="snd">🔊 Sound on</button>
 <button id="reset">♻ Reset</button>
 </div>
@@ -55,7 +58,12 @@ const HOME = {x: BOARD.x+BOARD.w/2, y: BOARD.y+18};
 const printer = {x: HOME.x, y: HOME.y, printing:false};
 let tikStatus='';
 let queue = [], leaders = {}, particles = [], banner = null, boardFlash = 0, wsState = 'off';
-let hero = null, shake = 0, dim = 0;
+let hero = null, shake = 0, dim = 0, floaters = [], hearts = [], giftTimes = [], golden = 0;
+const meter = {pts:0, goal:300, launches:0, contrib:{}};
+let captainId = null, captainFlash = 0;
+const NEXT = [0,10,99,1000,10000,Infinity];
+const USER = (params.get('user')||'test').toLowerCase();
+const SAVE_KEY = 'mc_state_'+USER;
 const TIER=[null,{n:'CREW',em:'🌹'},{n:'GOLD',em:'🪙'},{n:'LEGEND',em:'🚀'},{n:'MYTHIC',em:'💎'},{n:'COSMIC',em:'🌌'}];
 const KEEP=[0,0,0,30000,90000,180000];
 let lastActivity = performance.now();
@@ -126,6 +134,9 @@ sweep(110,38,.7,'sine',.4);
 [523,659,784,1047,1319].forEach((f,i)=>beep(f,.6,'triangle',.15,.05+i*.08));
 if(tier>=5){ [1568,2093,2637].forEach((f,i)=>beep(f,.5,'sine',.1,.5+i*.1)); sweep(60,30,1.2,'sine',.3,.4); }
 }
+function levelSound(){ [523,659,784,1047,1319,1568].forEach((f,i)=>beep(f,.25,'triangle',.13,i*.06)); }
+function captainSound(){ [392,523,659,784].forEach((f,i)=>beep(f,.35,'square',.07,i*.1)); beep(1047,.6,'triangle',.14,.42); }
+function launchSound(){ sweep(80,1600,1.4,'sawtooth',.07); sweep(60,30,1.5,'sine',.35,1.3); [523,659,784,1047,1319,1568,2093].forEach((f,i)=>beep(f,.5,'triangle',.13,1.35+i*.07)); }
 function dingSound(tier){
 beep(880,.25,'triangle',.18); beep(1320,.35,'triangle',.14,.08);
 if(tier>=3){ [523,659,784,1047].forEach((f,i)=>beep(f,.4,'triangle',.16,.12+i*.09)); }
@@ -134,19 +145,49 @@ function addGift(g){
 const count = Math.max(1, +g.repeatCount||1);
 const coins = Math.max(1, +g.diamondCount||1) * count;
 const id = g.uniqueId || g.nickname || 'viewer';
-const L = leaders[id] || (leaders[id]={name: g.nickname||id, coins:0});
+const L = leaders[id] || (leaders[id]={name: g.nickname||id, coins:0, url:g.profilePictureUrl||'', avatar: g._avatar || loadAvatar(g.profilePictureUrl, g.nickname||id), test: !!g._test});
 L.coins += coins;
+addMeter(coins, id);
+giftTimes.push(performance.now());
+checkCaptain();
 const q = queue.find(j=>j.id===id);
 if (q){ q.coins += coins; q.count += count; q.tier = tierOf(q.coins); if(g.giftName) q.giftName=g.giftName; return; }
 if (queue.length > 40){ const i = queue.findIndex(j=>j.tier===1); if(i>=0) queue.splice(i,1); }
 queue.push({id, name: g.nickname||id, handle: g.uniqueId||'', giftName: g.giftName||'Gift',
-count, coins, tier: tierOf(coins), avatar: g._avatar || loadAvatar(g.profilePictureUrl, g.nickname||id)});
+count, coins, tier: tierOf(coins), avatar: L.avatar});
 }
 const tierOf = c => c>=10000 ? 5 : c>=1000 ? 4 : c>=99 ? 3 : c>=10 ? 2 : 1;
+function addMeter(pts, id){
+meter.pts += pts; if (id) meter.contrib[id] = (meter.contrib[id]||0) + pts;
+if (meter.pts >= meter.goal) launch();
+}
+let launchPending = false;
+function launch(){
+const ids = Object.entries(meter.contrib).sort((a,b)=>b[1]-a[1]);
+const top = ids.length && leaders[ids[0][0]] ? leaders[ids[0][0]].name : 'the crew';
+meter.pts = 0; meter.launches++; meter.contrib = {};
+meter.goal = Math.round(meter.goal*1.6/50)*50;
+golden = performance.now() + 25000; shake = 1.2; boardFlash = 1;
+launchSound();
+for (let k=0;k<200;k++) particles.push({x:Math.random()*W,y:H+20,vx:(Math.random()-.5)*6,vy:-(14+Math.random()*16),life:1.4,c:['#ffd54a','#ff5ac8','#5ef2ff','#fff'][k%4],s:8+Math.random()*12,r:Math.random()*6});
+banner = {t:performance.now(), kind:'launch', tier:5, name:`Top booster: ${top}`, gift:`Launch #${meter.launches} — golden prints for 25s!`};
+}
+function checkCaptain(){
+const top = Object.entries(leaders).sort((a,b)=>b[1].coins-a[1].coins)[0];
+if (!top || top[1].coins < 10) return;
+if (top[0] !== captainId){ const first = captainId===null; captainId = top[0]; captainFlash = 1;
+if (!first) captainSound(); }
+}
+function onLike(m){
+const n = Math.min(60, Math.max(1, +m.likeCount||1));
+addMeter(n/15, null);
+for (let k=0;k<Math.min(8,n);k++) hearts.push({x:900+Math.random()*120, y:1880, vx:(Math.random()-.5)*2, vy:-(4+Math.random()*4), life:1, s:26+Math.random()*16});
+}
 function handleMsg(raw){
 let m; try{ m = typeof raw==='string' ? JSON.parse(raw) : raw; }catch(e){ return; }
 if (m && m.event && m.data) m = Object.assign({type:m.event}, m.data);   // TikFinity-style envelope
 if (m && m.type==='status'){ tikStatus=m.text||''; return; }
+if (m && m.type==='like'){ onLike(m); return; }
 if (!m || m.type!=='gift') return;
 if (m.giftType===1 && m.repeatEnd===false) return;                       // streak still running
 addGift(m);
@@ -166,8 +207,11 @@ let fi = 0;
 function fake(gift, coins, count=1){
 const n = FAKE[fi++ % FAKE.length] + (fi>FAKE.length ? fi : '');
 const av = {img: fallbackAvatar(n, EMO[fi % EMO.length])};
-addGift({uniqueId:n.toLowerCase(), nickname:n, giftName:gift, diamondCount:coins, repeatCount:count, _avatar:av});
+addGift({uniqueId:n.toLowerCase(), nickname:n, giftName:gift, diamondCount:coins, repeatCount:count, _avatar:av, _test:true});
 }
+const fixedAv = {};
+function fakeAs(n, gift, coins){ const av = fixedAv[n] || (fixedAv[n] = {img: fallbackAvatar(n, EMO[n.length % EMO.length])});
+addGift({uniqueId:n.toLowerCase(), nickname:n, giftName:gift, diamondCount:coins, repeatCount:1, _avatar:av, _test:true}); }
 const TESTS = {
 rose: ()=>fake('Rose',1),
 combo: ()=>fake('Rose',1,5),
@@ -175,11 +219,14 @@ gold: ()=>fake('Doughnut',30),
 legend: ()=>fake('Rocket',199),
 mythic: ()=>fake('Galaxy',1000),
 cosmic: ()=>fake('Lion',29999),
+levelup: ()=>{ [['Rose',1],['Doughnut',30],['Hand Hearts',100],['Galaxy',1000]].forEach((g,i)=>setTimeout(()=>fakeAs('Luna_Star',g[0],g[1]), i*4500)); },
+captain: ()=>{ [['Zara','Rocket',199],['KingMiguel','Hat',299],['Zara','Money Gun',500]].forEach((g,i)=>setTimeout(()=>fakeAs(g[0],g[1],g[2]), i*5000)); },
+likes: ()=>{ for(let i=0;i<10;i++) setTimeout(()=>onLike({likeCount:30}), i*150); },
 rush: ()=>{ for(let i=0;i<8;i++) setTimeout(()=>fake(i%4===3?'Doughnut':'Rose', i%4===3?30:1), i*120); },
 };
 document.querySelectorAll('#panel [data-g]').forEach(b=>b.onclick=()=>{ ac(); TESTS[b.dataset.g](); });
 document.getElementById('snd').onclick = e => { ac(); soundOn=!soundOn; e.target.textContent = soundOn?'🔊 Sound on':'🔇 Sound off'; };
-document.getElementById('reset').onclick = ()=>{ cards = new Array(slots.length).fill(null); leaders={}; queue=[]; };
+document.getElementById('reset').onclick = ()=>{ cards = new Array(slots.length).fill(null); leaders={}; queue=[]; captainId=null; meter.pts=0; meter.goal=300; meter.launches=0; meter.contrib={}; try{localStorage.removeItem(SAVE_KEY);}catch(e){} };
 const panel = document.getElementById('panel');
 const togglePanel = ()=> panel.style.display = panel.style.display==='none' ? 'flex' : 'none';
 document.getElementById('toggle').onclick = togglePanel;
@@ -204,7 +251,7 @@ const HS=1.85, HX=W/2-CW*HS/2, HY=1120-CH*HS/2;
 const TCOL={4:['#5ef2ff','#7c5cff','#ff5ac8','#ffffff','#9dffb0'],5:['#ffd54a','#fff3b0','#ff9d2e','#ff5ac8','#ffffff']};
 async function heroPrint(job, i, s){
 const card=Object.assign({},job,{born:performance.now(),reveal:0,wipe:0,flash:0});
-hero={card,x:HX,y:HY,sc:HS,charge:0,t0:performance.now()};
+hero={card,x:HX,y:HY,sc:HS,charge:0,t0:performance.now()}; banner=null;
 await moveTo(HOME.x, HOME.y, 1.5);
 chargeSound(job.tier);
 await tween(1000, k=>{ dim=k*.78; hero.charge=k; });
@@ -215,7 +262,7 @@ bigSound(job.tier);
 const cx=W/2, cy=HY+CH*HS/2;
 burst(cx,cy,job.tier>=5?240:150,TCOL[job.tier]);
 if (job.tier>=5) for(let k=0;k<160;k++) particles.push({x:Math.random()*W,y:-20-Math.random()*600,vx:(Math.random()-.5)*2,vy:2+Math.random()*4,life:1.6,c:k%3?'#ffd54a':'#fff3b0',s:8+Math.random()*12,r:Math.random()*6});
-banner={t:performance.now(), name:job.name, tier:job.tier, gift:`${job.giftName}${job.count>1?' x'+job.count:''}`};
+banner={t:performance.now(), kind: job.prevTier?'level':'print', name:job.name, tier:job.tier, gift:`${job.giftName}${job.count>1?' x'+job.count:''}`};
 await sleep(job.tier>=5?3200:2400);
 if (cards[i]){ const c=cards[i]; await tween(300, k=>c.wipe=k); cards[i]=null; }
 await tween(800, k=>{ const e=ease(k); hero.x=HX+(s.x-HX)*e; hero.y=HY+(s.y-HY)*e; hero.sc=HS+(1-HS)*e; dim=.78*(1-e); });
@@ -223,11 +270,24 @@ cards[i]=card; card.born=performance.now(); card.flash=1; hero=null; dim=0;
 burst(s.x+CW/2, s.y+CH/2, 60, TCOL[job.tier]); beep(1568,.3,'triangle',.14);
 lastActivity = performance.now();
 }
+function floatText(x,y,text,col){ floaters.push({x,y,text,col,t:performance.now()}); }
 async function printJob(job){
-const speed = queue.length>6 ? 2.3 : queue.length>2 ? 1.6 : 1;
-const i = pickSlot();
+const speed = (queue.length>6 ? 2.3 : queue.length>2 ? 1.6 : 1) * (golden>performance.now()?1.3:1);
+const L = leaders[job.id]; const total = L ? L.coins : job.coins;
+const own = cards.findIndex(c=>c && c.id===job.id);
+const prevTier = own>=0 ? cards[own].tier : 0;
+job.total = total; job.tier = tierOf(total); job.prevTier = prevTier;
+const i = own>=0 ? own : pickSlot();
 const s = slots[i];
-if (job.tier>=4) return heroPrint(job, i, s);
+if (job.tier>=4 && job.tier>prevTier) return heroPrint(job, i, s);
+if (own>=0 && job.tier<=prevTier){             // same tier: power-up the existing card
+const c = cards[own]; c.total = total; c.giftName = job.giftName; c.count = job.count; c.flash = 1; c.pop = 1;
+await moveTo(s.x+CW/2, s.y+CH/2, speed*1.4);
+floatText(s.x+CW/2, s.y+30, `+${job.coins} 🪙`, c.tier>=3?'#ffd54a':'#5ef2ff');
+burst(s.x+CW/2, s.y+CH/2, 24, ['#5ef2ff','#ffd54a','#fff']); beep(1175,.18,'triangle',.14); beep(1568,.2,'triangle',.1,.06);
+lastActivity = performance.now(); return;
+}
+if (own>=0){ job.levelUp = true; }
 if (cards[i]){ const c=cards[i]; await tween(320/speed, k=>c.wipe=k); cards[i]=null; }
 await moveTo(s.x+CW/2, s.y, speed);
 const card = Object.assign({}, job, {born: performance.now(), reveal:0, wipe:0, flash:0});
@@ -240,8 +300,10 @@ printer.x = s.x + CW/2 + Math.sin(k*Math.PI*12)*CW*0.36;
 });
 printer.printing = false; card.flash = 1;
 dingSound(job.tier);
+if (job.levelUp){ levelSound(); floatText(s.x+CW/2, s.y+20, `⬆ ${TIER[job.tier].n}!`, '#ffd54a');
+if (job.tier<3) banner = {t:performance.now(), kind:'level', tier:job.tier, name:job.name, gift:job.giftName}; }
 if (job.tier>=2) burst(s.x+CW/2, s.y+CH/2, job.tier>=3?90:36, job.tier>=3?['#ffd54a','#ff5ac8','#7c5cff','#5ef2ff']:['#ffd54a','#ffb02e','#fff3b0']);
-if (job.tier>=3){ boardFlash = 1; shake=.5; banner = {t:performance.now(), name: job.name, tier:3, gift:job.giftName}; }
+if (job.tier>=3){ boardFlash = 1; shake=.5; banner = {t:performance.now(), kind: job.levelUp?'level':'print', name: job.name, tier:3, gift:job.giftName}; }
 lastActivity = performance.now();
 }
 (async function worker(){
@@ -266,24 +328,58 @@ ctx.globalAlpha=1;
 }
 function drawHeader(t){
 ctx.textAlign='center'; ctx.textBaseline='alphabetic';
-ctx.save(); ctx.shadowColor='#7c5cff'; ctx.shadowBlur=40;
-const tg = ctx.createLinearGradient(0,230,0,330); tg.addColorStop(0,'#ffffff'); tg.addColorStop(1,'#b9a8ff');
-ctx.fillStyle=tg; ctx.font='900 96px system-ui,sans-serif'; ctx.fillText('MISSION CREW', W/2, 300);
+ctx.save(); rr(40,190,1000,322,36); ctx.fillStyle='rgba(255,255,255,.045)'; ctx.fill(); ctx.lineWidth=2; ctx.strokeStyle='rgba(255,255,255,.09)'; ctx.stroke(); ctx.restore();
+ctx.save(); ctx.shadowColor='#7c5cff'; ctx.shadowBlur=36;
+const o=(t/40)%400, tg = ctx.createLinearGradient(140+o-400,0,940+o,0);
+tg.addColorStop(0,'#ffffff'); tg.addColorStop(.35,'#c9bbff'); tg.addColorStop(.5,'#ffffff'); tg.addColorStop(.65,'#9ff6ff'); tg.addColorStop(1,'#ffffff');
+ctx.fillStyle=tg; ctx.font='900 82px system-ui,sans-serif'; ctx.fillText('MISSION CREW', W/2, 270);
 ctx.restore();
-ctx.font='800 40px system-ui,sans-serif'; ctx.fillStyle='#5ef2ff'; ctx.fillText('SEND A GIFT → GET PRINTED ON THE BOARD', W/2, 360);
+// launch meter
+const mx=70, my=290, mw=940, mh=50, k=Math.min(1, meter.pts/meter.goal), gold = golden>performance.now();
+rr(mx,my,mw,mh,25); ctx.fillStyle='rgba(0,0,0,.45)'; ctx.fill(); ctx.lineWidth=2; ctx.strokeStyle='rgba(255,255,255,.18)'; ctx.stroke();
+if (k>0 || gold){ ctx.save(); rr(mx,my,mw,mh,25); ctx.clip();
+const fw = gold ? mw : Math.max(50, mw*k), g=ctx.createLinearGradient(mx,0,mx+mw,0);
+if (gold){ g.addColorStop(0,'#ff9d2e'); g.addColorStop(.5,'#ffd54a'); g.addColorStop(1,'#fff3b0'); }
+else { g.addColorStop(0,'#5ef2ff'); g.addColorStop(.55,'#7c5cff'); g.addColorStop(1,'#ff5ac8'); }
+ctx.fillStyle=g; ctx.fillRect(mx,my,fw,mh);
+const sx = mx + ((t/6)%(fw+200)) - 100; const sg=ctx.createLinearGradient(sx-60,0,sx+60,0); sg.addColorStop(0,'rgba(255,255,255,0)'); sg.addColorStop(.5,'rgba(255,255,255,.45)'); sg.addColorStop(1,'rgba(255,255,255,0)');
+ctx.fillStyle=sg; ctx.fillRect(mx,my,fw,mh); ctx.restore(); }
+ctx.fillStyle='#fff'; ctx.font='900 26px system-ui,sans-serif'; ctx.shadowColor='rgba(0,0,0,.8)'; ctx.shadowBlur=6;
+const mt = gold ? `🚀 GOLDEN PRINTS — ${Math.ceil((golden-performance.now())/1000)}s` : `🚀 LAUNCH METER  ${Math.floor(meter.pts)} / ${meter.goal}   ·   gifts + likes fill it`;
+fitText(mt, mw-40, 26, '900'); ctx.fillText(mt, W/2, my+34); ctx.shadowBlur=0;
+// tier chips
 const chips = [['🌹1+','CREW','#3a4270','#fff'],['🪙10+','GOLD','#8a6a12','#ffe38a'],['🚀99+','LEGEND','#5b2bd6','#fff'],['💎1K+','MYTHIC','#0e6f8a','#c9fbff'],['🌌10K+','COSMIC','#6b3a00','#ffd54a']];
-const cw=190, gap=8, x0=W/2-(chips.length*cw+(chips.length-1)*gap)/2;
-chips.forEach((c,i)=>{ const x=x0+i*(cw+gap), y=388;
-rr(x,y,cw,74,22); ctx.fillStyle=c[2]; ctx.fill(); ctx.lineWidth=2; ctx.strokeStyle=i>=3?`rgba(255,255,255,${.35+.3*Math.sin(t/300+i)})`:'rgba(255,255,255,.25)'; ctx.stroke();
-ctx.fillStyle=c[3]; ctx.font='800 24px system-ui,sans-serif'; ctx.fillText(c[0], x+cw/2, y+30); ctx.font='900 24px system-ui,sans-serif'; ctx.fillText(c[1], x+cw/2, y+60); });
-const top = Object.values(leaders).sort((a,b)=>b.coins-a.coins).slice(0,3);
-const txt = top.length ? '👑 ' + top.map((l,i)=>`${i+1}. ${clip(l.name,10)} ${l.coins}`).join('   ') : '👑 Top crew appears here';
-ctx.fillStyle='#ffe38a'; fitText(txt, W-120, 32, '800'); ctx.fillText(txt, W/2, 505);
+const cw=182, gap=8, x0=W/2-(chips.length*cw+(chips.length-1)*gap)/2;
+chips.forEach((c,i)=>{ const x=x0+i*(cw+gap), y=354;
+rr(x,y,cw,62,20); ctx.fillStyle=c[2]; ctx.fill(); ctx.lineWidth=2; ctx.strokeStyle=i>=3?`rgba(255,255,255,${.35+.3*Math.sin(t/300+i)})`:'rgba(255,255,255,.25)'; ctx.stroke();
+ctx.fillStyle=c[3]; ctx.font='800 21px system-ui,sans-serif'; ctx.fillText(c[0], x+cw/2, y+27); ctx.font='900 22px system-ui,sans-serif'; ctx.fillText(c[1], x+cw/2, y+53); });
+// captain strip
+const sy=428, top = Object.entries(leaders).sort((a,b)=>b[1].coins-a[1].coins);
+const cap = captainId && leaders[captainId];
+ctx.save(); rr(60,sy,960,76,38);
+const cg=ctx.createLinearGradient(60,0,1020,0); cg.addColorStop(0,`rgba(255,213,74,${.22+captainFlash*.5})`); cg.addColorStop(1,'rgba(255,213,74,.03)');
+ctx.fillStyle=cg; ctx.fill(); ctx.lineWidth=2+captainFlash*4; ctx.strokeStyle=`rgba(255,213,74,${.45+captainFlash*.55})`; ctx.stroke(); ctx.restore();
+if (cap){
+const ax=104, ay=sy+38, R=30;
+ctx.save(); ctx.beginPath(); ctx.arc(ax,ay,R,0,7); ctx.clip(); try{ ctx.drawImage(cap.avatar.img, ax-R, ay-R, R*2, R*2); }catch(e){} ctx.restore();
+ctx.lineWidth=4; ctx.strokeStyle='#ffd54a'; ctx.beginPath(); ctx.arc(ax,ay,R,0,7); ctx.stroke();
+ctx.font='34px serif'; ctx.fillText('👑', ax+22, ay-20);
+ctx.textAlign='left'; ctx.fillStyle='#ffd54a'; ctx.font='900 20px system-ui';
+ctx.fillText(captainFlash>.05 ? '👑 NEW CAPTAIN!' : '👑 CAPTAIN OF THE CREW', 150, sy+30);
+ctx.fillStyle='#fff'; fitText(`${cap.name}  ·  ${cap.coins}🪙`, 400, 32, '900'); ctx.fillText(`${clip(cap.name,14)}  ·  ${cap.coins}🪙`, 150, sy+64);
+const rest = top.filter(e=>e[0]!==captainId).slice(0,2).map((e,i)=>`#${i+2} ${clip(e[1].name,9)} ${e[1].coins}`).join('   ');
+const nxt = top[1] ? `beat ${cap.coins - top[1][1].coins + 1}🪙 to take the crown` : 'send a gift to challenge';
+ctx.textAlign='right'; ctx.fillStyle='rgba(255,255,255,.85)'; fitText(rest||' ', 440, 24, '800'); ctx.fillText(rest||'', 995, sy+32);
+ctx.fillStyle='#ffe38a'; fitText(nxt, 440, 22, '800'); ctx.fillText(nxt, 995, sy+62);
+} else {
+ctx.fillStyle='#ffe38a'; ctx.font='900 30px system-ui'; ctx.fillText('👑 Send a gift to become CAPTAIN of the crew', W/2, sy+49);
+}
+ctx.textAlign='center';
 }
 function drawBoard(t){
 ctx.save(); ctx.shadowColor='rgba(0,0,0,.7)'; ctx.shadowBlur=50; ctx.shadowOffsetY=20;
 rr(BOARD.x-26,BOARD.y-26,BOARD.w+52,BOARD.h+52,34);
-const fg=ctx.createLinearGradient(BOARD.x,0,BOARD.x+BOARD.w,0); fg.addColorStop(0,'#3a3f55'); fg.addColorStop(.5,'#8a91ad'); fg.addColorStop(1,'#3a3f55');
+const fg=ctx.createLinearGradient(BOARD.x,0,BOARD.x+BOARD.w,0); const gd=golden>performance.now(); fg.addColorStop(0,gd?'#7a4a00':'#3a3f55'); fg.addColorStop(.5,gd?'#ffd54a':'#8a91ad'); fg.addColorStop(1,gd?'#7a4a00':'#3a3f55');
 ctx.fillStyle=fg; ctx.fill(); ctx.restore();
 rr(BOARD.x,BOARD.y,BOARD.w,BOARD.h,18);
 const sg=ctx.createLinearGradient(0,BOARD.y,0,BOARD.y+BOARD.h); sg.addColorStop(0,'#16224a'); sg.addColorStop(1,'#0c1330');
@@ -314,6 +410,7 @@ const a = 1-c.wipe;
 ctx.save(); ctx.globalAlpha=a;
 const cx=s.x+CW/2, cy=s.y+CH/2;
 if (c.wipe>0){ ctx.translate(cx,cy); ctx.scale(1-c.wipe*.15,1-c.wipe*.15); ctx.rotate(c.wipe*.08); ctx.translate(-cx,-cy); }
+if (c.pop>0){ const sc=1+.08*Math.sin(c.pop*Math.PI); ctx.translate(cx,cy); ctx.scale(sc,sc); ctx.translate(-cx,-cy); }
 ctx.save(); ctx.beginPath(); ctx.rect(s.x-30,s.y-30,CW+60,30+CH*c.reveal+ (c.reveal>=1?60:0)); ctx.clip();
 ctx.save(); ctx.shadowColor= c.tier>=5?'rgba(255,200,60,1)':c.tier===4?'rgba(94,242,255,.95)':c.tier>=3?'rgba(160,110,255,.9)':c.tier===2?'rgba(255,200,60,.7)':'rgba(0,0,0,.5)';
 ctx.shadowBlur= c.tier>=4?50+18*Math.sin(t/250):c.tier>=2?36:18; ctx.shadowOffsetY = c.tier>=2?0:8;
@@ -342,7 +439,7 @@ ctx.save(); ctx.beginPath(); ctx.arc(ax,ay,R,0,7); ctx.closePath(); ctx.clip();
 try{ ctx.drawImage(c.avatar.img, ax-R, ay-R, R*2, R*2); }catch(e){}
 ctx.restore();
 ctx.lineWidth=c.tier>=4?8:6; ctx.strokeStyle= c.tier>=5?'#ffd54a':c.tier===4?'#5ef2ff':c.tier>=3?'#7c5cff':c.tier===2?'#e2b93b':'#1d2340'; ctx.beginPath(); ctx.arc(ax,ay,R,0,7); ctx.stroke();
-if (c.tier>=3){ ctx.font='64px serif'; ctx.textAlign='center'; ctx.fillText('👑', ax+R*.75, ay-R*.6); }
+if (c.tier>=3 && !(c.id && c.id===captainId)){ ctx.font='64px serif'; ctx.textAlign='center'; ctx.fillText('👑', ax+R*.75, ay-R*.6); }
 if (c.tier>=3){ const lab=`${TIER[c.tier].em} ${TIER[c.tier].n}`; ctx.font='900 22px system-ui'; const lw=ctx.measureText(lab).width+24;
 rr(s.x+p+8,s.y+p+8,lw,36,18); ctx.fillStyle=c.tier>=5?'#ffd54a':c.tier===4?'#0e6f8a':'#5b2bd6'; ctx.fill();
 ctx.fillStyle=c.tier>=5?'#2a1650':'#fff'; ctx.textAlign='left'; ctx.fillText(lab, s.x+p+20, s.y+p+34); }
@@ -351,10 +448,19 @@ const g=ctx.createLinearGradient(x0,s.y,x0+140,s.y+90); g.addColorStop(0,'rgba(2
 ctx.save(); rr(s.x+p,s.y+p,CW-2*p,CH-2*p,14); ctx.clip(); ctx.fillStyle=g; ctx.fillRect(s.x,s.y,CW,CH); ctx.restore(); }
 ctx.textAlign='center'; ctx.fillStyle=c.tier>=5?'#ffe38a':'#14182e';
 fitText(c.name, CW-40, 38, '900'); ctx.fillText(c.name, cx, s.y+CH-48);
-const tag = `${c.giftName}${c.count>1?' x'+c.count:''} · ${TIER[c.tier].n}`;
+const tot = c.total||c.coins, nx = NEXT[c.tier];
+const tag = c.tier>=5 ? `${c.giftName} · 🪙${tot} · MAX TIER` : `🪙${tot} · ${nx-tot} more → ${TIER[c.tier+1].n}`;
 ctx.fillStyle = c.tier>=5?'#fff3b0':c.tier===4?'#0e6f8a':c.tier>=3?'#6a3df0':c.tier===2?'#a8770f':'#56607f';
-fitText(tag, CW-40, 26, '800'); ctx.fillText(tag, cx, s.y+CH-16);
+fitText(tag, CW-40, 25, '800'); ctx.fillText(tag, cx, s.y+CH-20);
+if (c.tier<5){ const lo=[0,1,10,99,1000,10000][c.tier], pk=Math.max(0,Math.min(1,(tot-lo)/(nx-lo)));
+rr(s.x+p+14, s.y+CH-p-10, CW-2*p-28, 6, 3); ctx.fillStyle='rgba(0,0,0,.12)'; ctx.fill();
+rr(s.x+p+14, s.y+CH-p-10, Math.max(6,(CW-2*p-28)*pk), 6, 3); ctx.fillStyle=['','#7c86b8','#e2b93b','#ff5ac8','#5ef2ff'][c.tier]; ctx.fill(); }
+if (golden>performance.now() && c.reveal>=1){ const q=((t)/900)%1.4-.2, x0=s.x+(CW+300)*q-150;
+const g=ctx.createLinearGradient(x0,s.y,x0+160,s.y+100); g.addColorStop(0,'rgba(255,213,74,0)'); g.addColorStop(.5,'rgba(255,213,74,.45)'); g.addColorStop(1,'rgba(255,213,74,0)');
+ctx.save(); rr(s.x,s.y,CW,CH,18); ctx.clip(); ctx.fillStyle=g; ctx.fillRect(s.x,s.y,CW,CH); ctx.restore(); }
 ctx.restore();
+if (c.id && c.id===captainId && c.reveal>=1){ ctx.save(); ctx.lineWidth=5; ctx.strokeStyle=`rgba(255,213,74,${.6+.4*Math.sin(t/200)})`; ctx.shadowColor='#ffd54a'; ctx.shadowBlur=24; rr(s.x-6,s.y-6,CW+12,CH+12,22); ctx.stroke(); ctx.restore();
+ctx.font='900 20px system-ui'; const lw=ctx.measureText('👑 CAPTAIN').width+22; rr(s.x+CW-lw-10, s.y-18, lw, 34, 17); ctx.fillStyle='#ffd54a'; ctx.fill(); ctx.fillStyle='#2a1650'; ctx.textAlign='center'; ctx.fillText('👑 CAPTAIN', s.x+CW-10-lw/2, s.y+6); }
 if (c.tier>=4 && c.reveal>=1){ for(let k=0;k<8;k++){ const an=t/900*(c.tier>=5?1.4:1)+k*Math.PI/4;
 const ox=cx+Math.cos(an)*(CW/2+8), oy=cy+Math.sin(an)*(CH/2+8);
 ctx.fillStyle=c.tier>=5?'#fff3b0':'#bff8ff'; ctx.font='26px serif'; ctx.textAlign='center'; ctx.fillText('✦',ox,oy+9); } }
@@ -384,8 +490,11 @@ ctx.fillStyle='rgba(255,255,255,.75)'; ctx.font='800 18px system-ui'; ctx.textAl
 function drawFooter(t){
 ctx.textAlign='center';
 const names = queue.slice(0,3).map(j=>clip(j.name,10)).join(', ');
-const txt = queue.length ? `🖨 Printing next: ${names}${queue.length>3?`  +${queue.length-3}`:''}` : '🖨 Printer ready — send a gift!';
-ctx.fillStyle='#cfd6ff'; fitText(txt, W-100, 34, '800'); ctx.fillText(txt, W/2, BOARD.y+BOARD.h+75);
+const now=performance.now(); giftTimes = giftTimes.filter(x=>now-x<10000);
+const fr = giftTimes.length;
+const txt = fr>=4 ? `🔥 PRINT FRENZY x${fr} — keep it going!` : queue.length ? `🖨 Printing next: ${names}${queue.length>3?`  +${queue.length-3}`:''}` : '🖨 Send any gift → get printed  ·  gift again to LEVEL UP';
+if (fr>=4) ctx.save(), ctx.shadowColor='#ff5a3c', ctx.shadowBlur=20+10*Math.sin(t/80);
+ctx.fillStyle= fr>=4 ? '#ffb38a' : '#cfd6ff'; fitText(txt, W-100, 34, '800'); ctx.fillText(txt, W/2, BOARD.y+BOARD.h+75); if (fr>=4) ctx.restore();
 if (!document.body.classList.contains('clean') || params.has('dot')){
 ctx.fillStyle = wsState==='live'?'#3dff8a':wsState==='connecting'?'#ffcc33':'#ff4d6d';
 ctx.beginPath(); ctx.arc(40,40,10,0,7); ctx.fill();
@@ -415,17 +524,19 @@ ctx.save(); ctx.translate(hero.x,hero.y); ctx.scale(hero.sc,hero.sc); drawCard(c
 }
 function drawBanner(t){
 if (!banner) return;
-const big = banner.tier>=4, dur = banner.tier>=5?4200:big?3400:2600;
+const big = banner.tier>=4 || banner.kind==='launch', dur = banner.tier>=5?4200:big?3400:2600;
 const k=(t-banner.t)/dur; if (k>1){ banner=null; return; }
 const a = k<.12 ? k/.12 : k>.82 ? (1-k)/.18 : 1, sc = .7+.3*ease(Math.min(1,k/.15)) + (big?.03*Math.sin(t/120):0);
-const by = big && hero ? 700 : 980;
+const by = big && hero ? 700 : banner.kind==='launch' ? 1100 : 980;
 const col = banner.tier>=5?'#ffd54a':banner.tier===4?'#5ef2ff':'#ffd54a';
 ctx.save(); ctx.globalAlpha=a; ctx.translate(W/2, by); ctx.scale(sc,sc);
 rr(-490,-130,980,260,44); ctx.fillStyle=banner.tier>=5?'rgba(40,20,0,.92)':'rgba(20,10,50,.9)'; ctx.fill(); ctx.lineWidth=big?10:6; ctx.strokeStyle=col; ctx.stroke();
 ctx.textAlign='center'; ctx.shadowColor=banner.tier>=4?col:'#ff5ac8'; ctx.shadowBlur=30;
-ctx.fillStyle=col; fitText(`${TIER[banner.tier].em} ${TIER[banner.tier].n} PRINT!`, 900, 80, '900'); ctx.fillText(`${TIER[banner.tier].em} ${TIER[banner.tier].n} PRINT!`, 0, -28);
+const ttl = banner.kind==='launch' ? '🚀 LAUNCH!' : banner.kind==='level' ? `⬆ ${TIER[banner.tier].n} UNLOCKED!` : `${TIER[banner.tier].em} ${TIER[banner.tier].n} PRINT!`;
+ctx.fillStyle=col; fitText(ttl, 900, 80, '900'); ctx.fillText(ttl, 0, -28);
 ctx.shadowBlur=0; ctx.fillStyle='#fff'; fitText(banner.name, 860, 56, '900'); ctx.fillText(banner.name, 0, 44);
-ctx.fillStyle='rgba(255,255,255,.75)'; fitText(`sent ${banner.gift||'a gift'} — thank you!`, 860, 30, '800'); ctx.fillText(`sent ${banner.gift||'a gift'} — thank you!`, 0, 98);
+ctx.fillStyle='rgba(255,255,255,.75)'; const sub = banner.kind==='launch' ? banner.gift : `sent ${banner.gift||'a gift'} — thank you!`;
+fitText(sub, 860, 30, '800'); ctx.fillText(sub, 0, 98);
 ctx.restore();
 }
 function drawParticles(){
@@ -433,16 +544,39 @@ for (const p of particles){ p.x+=p.vx; p.y+=p.vy; p.vy+=.45; p.vx*=.985; p.life-
 ctx.save(); ctx.globalAlpha=Math.max(0,p.life); ctx.translate(p.x,p.y); ctx.rotate(p.r); ctx.fillStyle=p.c; ctx.fillRect(-p.s/2,-p.s/4,p.s,p.s/2); ctx.restore(); }
 particles = particles.filter(p=>p.life>0 && p.y<H+40);
 }
+function drawFloaters(t){
+floaters = floaters.filter(f=>t-f.t<1400);
+for (const f of floaters){ const k=(t-f.t)/1400; ctx.globalAlpha=1-k; ctx.fillStyle=f.col; ctx.font='900 46px system-ui'; ctx.textAlign='center';
+ctx.shadowColor='rgba(0,0,0,.8)'; ctx.shadowBlur=8; ctx.fillText(f.text, f.x, f.y-80*ease(k)); ctx.shadowBlur=0; }
+ctx.globalAlpha=1;
+for (const h of hearts){ h.x+=h.vx; h.y+=h.vy; h.life-=.012; ctx.globalAlpha=Math.max(0,h.life); ctx.font=`${h.s}px serif`; ctx.fillText('❤️', h.x, h.y); }
+ctx.globalAlpha=1; hearts = hearts.filter(h=>h.life>0);
+}
 function frame(t){
 ctx.save(); if (shake>0){ ctx.translate((Math.random()-.5)*28*shake,(Math.random()-.5)*28*shake); shake=Math.max(0,shake-.025); }
 drawBG(t); drawHeader(t); drawBoard(t);
 slots.forEach((s,i)=> cards[i] ? drawCard(cards[i],s,t) : drawSlotEmpty(s,t));
-drawPrinter(t); drawHero(t); drawParticles(); drawBanner(t); ctx.restore(); drawFooter(t);
-cards.forEach(c=>{ if(c&&c.flash>0) c.flash=Math.max(0,c.flash-.04); });
+drawPrinter(t); drawHero(t); drawParticles(); drawFloaters(t); drawBanner(t); ctx.restore(); drawFooter(t);
+cards.forEach(c=>{ if(c&&c.flash>0) c.flash=Math.max(0,c.flash-.04); if(c&&c.pop>0) c.pop=Math.max(0,c.pop-.05); });
+captainFlash = Math.max(0, captainFlash-.006);
 boardFlash = Math.max(0, boardFlash-.02);
 requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+function save(){ try{
+const real = Object.values(leaders).some(v=>!v.test);
+localStorage.setItem(SAVE_KEY, JSON.stringify({t:Date.now(), meter: real?{pts:meter.pts,goal:meter.goal,launches:meter.launches}:{pts:0,goal:300,launches:0}, captainId: captainId&&leaders[captainId]&&!leaders[captainId].test?captainId:null,
+leaders:Object.fromEntries(Object.entries(leaders).filter(([k,v])=>!v.test).map(([k,v])=>[k,{name:v.name,coins:v.coins,url:v.url}])),
+cards:cards.map(c=>c&&c.reveal>=1&&leaders[c.id]&&!leaders[c.id].test?{id:c.id,name:c.name,giftName:c.giftName,count:c.count,coins:c.coins,total:c.total,tier:c.tier,url:(leaders[c.id]||{}).url||''}:null)}));
+}catch(e){} }
+(function restore(){ try{
+const d = JSON.parse(localStorage.getItem(SAVE_KEY)||'null'); if (!d || Date.now()-d.t > 3*3600e3) return;
+Object.assign(meter, d.meter);
+for (const [k,v] of Object.entries(d.leaders||{})) leaders[k] = {name:v.name, coins:v.coins, url:v.url, avatar:loadAvatar(v.url, v.name)};
+captainId = d.captainId || null;
+(d.cards||[]).forEach((c,i)=>{ if(c && i<cards.length) cards[i] = Object.assign(c,{avatar:(leaders[c.id]||{}).avatar||loadAvatar(c.url,c.name), born:performance.now(), reveal:1, wipe:0, flash:0}); });
+}catch(e){} })();
+setInterval(save, 3000);
 if (params.has('demo')){ ['rose','gold','combo','legend','mythic','rose','gold','cosmic'].forEach((g,i)=>setTimeout(()=>TESTS[g](), 300+i*200)); }
 })();
 </script>
