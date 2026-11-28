@@ -55,7 +55,7 @@ function handleEuler(user, m) {
   const t = String(m.type || m.method || m.name || m.event || '').toLowerCase();
   const d = m.data || m.payload || m.message || m;
   if (/gift|like|social|chat/.test(t) && (sampled[t] = (sampled[t] || 0) + 1) <= 2) {
-    const { common, ...rest } = d || {}; console.log(`[${user}] sample`, t, JSON.stringify(rest).slice(0, 1500)); }
+    const { common, user: u0, ...rest } = d || {}; console.log(`[${user}] sample`, t, 'user:', u0 && (u0.uniqueId || u0.nickname), JSON.stringify(rest).slice(0, 1800)); }
   if (t.includes('gift')) {
     const g = d.giftDetails || d.gift || {}, x = d.extendedGiftInfo || {};
     const giftType = pick(g.giftType, g.type, d.giftType, 0);
