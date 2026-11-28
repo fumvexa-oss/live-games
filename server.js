@@ -46,7 +46,10 @@ const status = (user, text) => { const r = rooms.get(user); if (r) r.statusText 
 function startTikTok(user) {
   const room = rooms.get(user);
   if (!room || room.conn || !WebcastPushConnection || !user) { if (!WebcastPushConnection) status(user, 'test mode (no TikTok library)'); return; }
-  const conn = new WebcastPushConnection(user, { enableExtendedGiftInfo: false });
+  const key = process.env.SIGN_API_KEY;
+  const opts = { enableExtendedGiftInfo: false };
+  if (key) opts.signProviderOptions = { params: { apiKey: key }, headers: { 'x-api-key': key, 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36' } };
+  const conn = new WebcastPushConnection(user, opts);
   room.conn = conn;
   const who = d => ({ uniqueId: d.uniqueId, nickname: d.nickname, profilePictureUrl: d.profilePictureUrl });
   conn.on('chat', d => broadcast(user, { type: 'chat', ...who(d), comment: d.comment }));
@@ -63,7 +66,7 @@ function startTikTok(user) {
     status(user, `waiting for @${user} to go LIVE…`);
     conn.connect()
       .then(s => status(user, `✅ connected to @${user}'s LIVE`))
-      .catch(e => { status(user, `waiting for @${user} to go LIVE…`); console.log(`[${user}]`, e.message); retry(user, 15000); });
+      .catch(e => { status(user, `waiting for @${user} to go LIVE…`); console.log(`[${user}]`, String(e.message).slice(0, 160)); retry(user, 15000); });
   };
   room.attempt = attempt; attempt();
 }
