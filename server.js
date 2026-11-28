@@ -54,7 +54,7 @@ const sampled = {};
 function handleEuler(user, m) {
   const t = String(m.type || m.method || m.name || m.event || '').toLowerCase();
   const d = m.data || m.payload || m.message || m;
-  if (/gift|like|social|chat/.test(t) && (sampled[t] = (sampled[t] || 0) + 1) <= 2) {
+  if (/gift|like|social|chat|roomuserseq/.test(t) && (sampled[t] = (sampled[t] || 0) + 1) <= 2) {
     const { common, user: u0, ...rest } = d || {}; console.log(`[${user}] sample`, t, 'user:', u0 && (u0.uniqueId || u0.nickname), JSON.stringify(rest).slice(0, 1800)); }
   if (t.includes('gift')) {
     const g = d.giftDetails || d.gift || {}, x = d.extendedGiftInfo || {};
@@ -63,7 +63,8 @@ function handleEuler(user, m) {
     broadcast(user, { type: 'gift', ...who(d), giftName: pick(g.giftName, g.name, x.name, d.giftName, 'Gift'),
       diamondCount: +pick(g.diamondCount, g.diamond_count, x.diamond_count, d.diamondCount, 1), repeatCount: +pick(d.repeatCount, d.comboCount, 1) });
   } else if (t.includes('chat')) broadcast(user, { type: 'chat', ...who(d), comment: pick(d.comment, d.content, '') });
-  else if (t.includes('like')) broadcast(user, { type: 'like', ...who(d), likeCount: +pick(d.likeCount, d.count, 1) });
+  else if (t.includes('like')) broadcast(user, { type: 'like', ...who(d), likeCount: +pick(d.likeCount, d.count, 1), totalLikeCount: +pick(d.totalLikeCount, d.total, 0) });
+  else if (t.includes('roomuserseq') || t.includes('viewer')) broadcast(user, { type: 'viewers', viewerCount: +pick(d.viewerCount, d.total, d.totalUser, d.onlineUserCount, 0) });
   else if (t.includes('social') || t.includes('follow')) broadcast(user, { type: 'follow', ...who(d) });
   else if (t.includes('control') && /end|3/.test(String(pick(d.action, '')))) status(user, 'LIVE ended');
 }

@@ -60,6 +60,7 @@ let tikStatus='';
 let queue = [], leaders = {}, particles = [], banner = null, boardFlash = 0, wsState = 'off';
 let hero = null, shake = 0, dim = 0, floaters = [], hearts = [], giftTimes = [], golden = 0;
 const meter = {pts:0, goal:300, launches:0, contrib:{}};
+const stats = {viewers:0, likes:0, comments:0}; let lastChat = null;
 let captainId = null, captainFlash = 0;
 const NEXT = [0,10,99,1000,10000,Infinity];
 const USER = (params.get('user')||'test').toLowerCase();
@@ -93,7 +94,7 @@ const gr=g.createLinearGradient(0,0,256,256); gr.addColorStop(0,`hsl(${h},80%,60
 g.fillStyle=gr; g.fillRect(0,0,256,256);
 g.textAlign='center'; g.textBaseline='middle';
 if (emoji){ g.font='150px serif'; g.fillText(emoji,128,140); }
-else { g.fillStyle='#fff'; g.font='bold 120px system-ui'; g.fillText(String(name||'?').slice(0,1).toUpperCase(),128,136); }
+else { g.fillStyle='#fff'; g.font='bold 120px system-ui'; g.fillText(([...String(name||'')].find(ch=>/[\p{L}\p{N}]/u.test(ch))||'?').toUpperCase(),128,136); }
 return c;
 }
 function loadAvatar(url, name){
@@ -187,7 +188,9 @@ function handleMsg(raw){
 let m; try{ m = typeof raw==='string' ? JSON.parse(raw) : raw; }catch(e){ return; }
 if (m && m.event && m.data) m = Object.assign({type:m.event}, m.data);   // TikFinity-style envelope
 if (m && m.type==='status'){ tikStatus=m.text||''; return; }
-if (m && m.type==='like'){ onLike(m); return; }
+if (m && m.type==='like'){ if (+m.totalLikeCount) stats.likes = +m.totalLikeCount; else stats.likes += (+m.likeCount||1); onLike(m); return; }
+if (m && m.type==='viewers'){ stats.viewers = +m.viewerCount||0; return; }
+if (m && m.type==='chat'){ stats.comments++; if (m.comment) lastChat = {name: m.nickname||m.uniqueId||'viewer', text: String(m.comment), t: performance.now(), avatar: loadAvatar(m.profilePictureUrl, m.nickname||'?')}; return; }
 if (!m || m.type!=='gift') return;
 if (m.giftType===1 && m.repeatEnd===false) return;                       // streak still running
 addGift(m);
@@ -366,10 +369,10 @@ ctx.lineWidth=4; ctx.strokeStyle='#ffd54a'; ctx.beginPath(); ctx.arc(ax,ay,R,0,7
 ctx.font='34px serif'; ctx.fillText('👑', ax+22, ay-20);
 ctx.textAlign='left'; ctx.fillStyle='#ffd54a'; ctx.font='900 20px system-ui';
 ctx.fillText(captainFlash>.05 ? '👑 NEW CAPTAIN!' : '👑 CAPTAIN OF THE CREW', 150, sy+30);
-ctx.fillStyle='#fff'; fitText(`${cap.name}  ·  ${cap.coins}🪙`, 400, 32, '900'); ctx.fillText(`${clip(cap.name,14)}  ·  ${cap.coins}🪙`, 150, sy+64);
+ctx.fillStyle='#fff'; fitText(`${cap.name}  ·  ${cap.coins}🪙`, 400, 32, '900'); ctx.fillText(`${clip(cap.name,14)}  ·  ${cap.coins}🪙`, 150, sy+64, 420);
 const rest = top.filter(e=>e[0]!==captainId).slice(0,2).map((e,i)=>`#${i+2} ${clip(e[1].name,9)} ${e[1].coins}`).join('   ');
 const nxt = top[1] ? `beat ${cap.coins - top[1][1].coins + 1}🪙 to take the crown` : 'send a gift to challenge';
-ctx.textAlign='right'; ctx.fillStyle='rgba(255,255,255,.85)'; fitText(rest||' ', 440, 24, '800'); ctx.fillText(rest||'', 995, sy+32);
+ctx.textAlign='right'; ctx.fillStyle='rgba(255,255,255,.85)'; fitText(rest||' ', 440, 24, '800'); ctx.fillText(rest||'', 995, sy+32, 440);
 ctx.fillStyle='#ffe38a'; fitText(nxt, 440, 22, '800'); ctx.fillText(nxt, 995, sy+62);
 } else {
 ctx.fillStyle='#ffe38a'; ctx.font='900 30px system-ui'; ctx.fillText('👑 Send a gift to become CAPTAIN of the crew', W/2, sy+49);
@@ -447,11 +450,11 @@ if (c.tier>=3 && c.reveal>=1){ const q=((t+c.born)/2400)%1.5-.25, x0=s.x+(CW+300
 const g=ctx.createLinearGradient(x0,s.y,x0+140,s.y+90); g.addColorStop(0,'rgba(255,255,255,0)'); g.addColorStop(.5,c.tier>=5?'rgba(255,240,180,.5)':'rgba(255,255,255,.45)'); g.addColorStop(1,'rgba(255,255,255,0)');
 ctx.save(); rr(s.x+p,s.y+p,CW-2*p,CH-2*p,14); ctx.clip(); ctx.fillStyle=g; ctx.fillRect(s.x,s.y,CW,CH); ctx.restore(); }
 ctx.textAlign='center'; ctx.fillStyle=c.tier>=5?'#ffe38a':'#14182e';
-fitText(c.name, CW-40, 38, '900'); ctx.fillText(c.name, cx, s.y+CH-48);
+fitText(c.name, CW-90, 38, '900'); ctx.fillText(c.name, cx, s.y+CH-48, CW-60);
 const tot = c.total||c.coins, nx = NEXT[c.tier];
 const tag = c.tier>=5 ? `${c.giftName} · 🪙${tot} · MAX TIER` : `🪙${tot} · ${nx-tot} more → ${TIER[c.tier+1].n}`;
 ctx.fillStyle = c.tier>=5?'#fff3b0':c.tier===4?'#0e6f8a':c.tier>=3?'#6a3df0':c.tier===2?'#a8770f':'#56607f';
-fitText(tag, CW-40, 25, '800'); ctx.fillText(tag, cx, s.y+CH-20);
+fitText(tag, CW-70, 25, '800'); ctx.fillText(tag, cx, s.y+CH-20, CW-50);
 if (c.tier<5){ const lo=[0,1,10,99,1000,10000][c.tier], pk=Math.max(0,Math.min(1,(tot-lo)/(nx-lo)));
 rr(s.x+p+14, s.y+CH-p-10, CW-2*p-28, 6, 3); ctx.fillStyle='rgba(0,0,0,.12)'; ctx.fill();
 rr(s.x+p+14, s.y+CH-p-10, Math.max(6,(CW-2*p-28)*pk), 6, 3); ctx.fillStyle=['','#7c86b8','#e2b93b','#ff5ac8','#5ef2ff'][c.tier]; ctx.fill(); }
@@ -492,9 +495,21 @@ ctx.textAlign='center';
 const names = queue.slice(0,3).map(j=>clip(j.name,10)).join(', ');
 const now=performance.now(); giftTimes = giftTimes.filter(x=>now-x<10000);
 const fr = giftTimes.length;
-const txt = fr>=4 ? `🔥 PRINT FRENZY x${fr} — keep it going!` : queue.length ? `🖨 Printing next: ${names}${queue.length>3?`  +${queue.length-3}`:''}` : '🖨 Send any gift → get printed  ·  gift again to LEVEL UP';
+const chatNow = lastChat && now-lastChat.t < 6000;
+const txt = fr>=4 ? `🔥 PRINT FRENZY x${fr} — keep it going!` : chatNow ? '' : queue.length ? `🖨 Printing next: ${names}${queue.length>3?`  +${queue.length-3}`:''}` : '🖨 Send any gift → get printed  ·  gift again to LEVEL UP';
 if (fr>=4) ctx.save(), ctx.shadowColor='#ff5a3c', ctx.shadowBlur=20+10*Math.sin(t/80);
-ctx.fillStyle= fr>=4 ? '#ffb38a' : '#cfd6ff'; fitText(txt, W-100, 34, '800'); ctx.fillText(txt, W/2, BOARD.y+BOARD.h+75); if (fr>=4) ctx.restore();
+const fy = BOARD.y+BOARD.h+62;
+if (txt){ ctx.fillStyle= fr>=4 ? '#ffb38a' : '#cfd6ff'; fitText(txt, W-100, 32, '800'); ctx.fillText(txt, W/2, fy, W-80); }
+if (fr>=4) ctx.restore();
+if (!txt && chatNow){ const k=(now-lastChat.t)/6000, a=k<.08?k/.08:k>.85?(1-k)/.15:1;
+ctx.save(); ctx.globalAlpha=a; rr(50, fy-40, W-100, 56, 28); ctx.fillStyle='rgba(255,255,255,.1)'; ctx.fill(); ctx.strokeStyle='rgba(94,242,255,.5)'; ctx.lineWidth=2; ctx.stroke();
+ctx.save(); ctx.beginPath(); ctx.arc(84, fy-12, 20, 0, 7); ctx.clip(); try{ ctx.drawImage(lastChat.avatar.img, 64, fy-32, 40, 40); }catch(e){} ctx.restore();
+ctx.textAlign='left'; ctx.font='900 28px system-ui'; ctx.fillStyle='#5ef2ff'; const nm=clip(lastChat.name,14)+':'; ctx.fillText(nm, 116, fy-2, 260);
+const nw=Math.min(260, ctx.measureText(nm).width); ctx.fillStyle='#fff'; ctx.font='700 28px system-ui'; ctx.fillText(clip(lastChat.text,60), 116+nw+12, fy-2, W-200-nw);
+ctx.restore(); ctx.textAlign='center'; }
+const fmt = n => n>=1e6 ? (n/1e6).toFixed(1)+'M' : n>=1e3 ? (n/1e3).toFixed(1)+'K' : String(n);
+ctx.fillStyle='rgba(207,214,255,.8)'; ctx.font='800 26px system-ui'; ctx.textAlign='center';
+ctx.fillText(`👀 ${fmt(stats.viewers)} watching   ·   ❤️ ${fmt(stats.likes)} likes   ·   💬 ${fmt(stats.comments)} comments`, W/2, fy+44, W-80);
 if (!document.body.classList.contains('clean') || params.has('dot')){
 ctx.fillStyle = wsState==='live'?'#3dff8a':wsState==='connecting'?'#ffcc33':'#ff4d6d';
 ctx.beginPath(); ctx.arc(40,40,10,0,7); ctx.fill();
@@ -534,7 +549,7 @@ rr(-490,-130,980,260,44); ctx.fillStyle=banner.tier>=5?'rgba(40,20,0,.92)':'rgba
 ctx.textAlign='center'; ctx.shadowColor=banner.tier>=4?col:'#ff5ac8'; ctx.shadowBlur=30;
 const ttl = banner.kind==='launch' ? '🚀 LAUNCH!' : banner.kind==='level' ? `⬆ ${TIER[banner.tier].n} UNLOCKED!` : `${TIER[banner.tier].em} ${TIER[banner.tier].n} PRINT!`;
 ctx.fillStyle=col; fitText(ttl, 900, 80, '900'); ctx.fillText(ttl, 0, -28);
-ctx.shadowBlur=0; ctx.fillStyle='#fff'; fitText(banner.name, 860, 56, '900'); ctx.fillText(banner.name, 0, 44);
+ctx.shadowBlur=0; ctx.fillStyle='#fff'; fitText(banner.name, 800, 56, '900'); ctx.fillText(banner.name, 0, 44, 860);
 ctx.fillStyle='rgba(255,255,255,.75)'; const sub = banner.kind==='launch' ? banner.gift : `sent ${banner.gift||'a gift'} — thank you!`;
 fitText(sub, 860, 30, '800'); ctx.fillText(sub, 0, 98);
 ctx.restore();
