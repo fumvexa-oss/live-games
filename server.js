@@ -50,11 +50,12 @@ const who = d => {
   return { uniqueId: pick(u.uniqueId, u.displayId, d.uniqueId, 'viewer'), nickname: pick(u.nickname, u.uniqueId, d.nickname, 'viewer'),
     profilePictureUrl: pick((pic.url || pic.urls || pic.urlList || [])[0], u.profilePictureUrl, d.profilePictureUrl, '') };
 };
-let rawLogged = 0;
+const sampled = {};
 function handleEuler(user, m) {
   const t = String(m.type || m.method || m.name || m.event || '').toLowerCase();
   const d = m.data || m.payload || m.message || m;
-  if (rawLogged < 10 && !t.includes('workerinfo')) { rawLogged++; console.log(`[${user}] sample`, t, JSON.stringify(d).slice(0, 400)); }
+  if (/gift|like|social|chat/.test(t) && (sampled[t] = (sampled[t] || 0) + 1) <= 2) {
+    const { common, ...rest } = d || {}; console.log(`[${user}] sample`, t, JSON.stringify(rest).slice(0, 1500)); }
   if (t.includes('gift')) {
     const g = d.giftDetails || d.gift || {}, x = d.extendedGiftInfo || {};
     const giftType = pick(g.giftType, g.type, d.giftType, 0);
