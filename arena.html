@@ -42,7 +42,8 @@ const cv=document.getElementById('c'), ctx=cv.getContext('2d');
 const W=1080, H=1920, CX=540, CY=1050, R0=440, RMIN=165;
 const Q = Math.min(1, Math.max(.4, +(new URLSearchParams(location.search).get('q')) || .5));
 const FPS_CAP = +(new URLSearchParams(location.search).get('fps')) || 30;   // steady 30fps streams smoother than jumpy 60
-let lastFrame=0;   // render scale: lower = smoother on phones
+let lastFrame=0;
+const CALM = new URLSearchParams(location.search).get('fx')!=='full';   // stream mode: still background + no screen shake (video encoders love still pixels)   // render scale: lower = smoother on phones
 cv.width = Math.round(W*Q); cv.height = Math.round(H*Q);
 { const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype,'shadowBlur');
   Object.defineProperty(ctx,'shadowBlur',{get(){ return d.get.call(this); }, set(v){ d.set.call(this, v*Q*.5); }}); }
@@ -439,6 +440,7 @@ const BEAM_L = layer(g=>{ g.translate(1100,1100); for (let i=0;i<4;i++){ const a
   lg.addColorStop(0,`rgba(${TH.beam},.10)`); lg.addColorStop(1,`rgba(${TH.beam},0)`); g.fillStyle=lg; g.beginPath(); g.moveTo(0,0); g.arc(0,0,1100,a-.12,a+.12); g.closePath(); g.fill(); } }, 2200, 2200);
 function drawBG(t){
 ctx.drawImage(BG_L,0,0,W,H);
+if (CALM){ ctx.drawImage(BEAM_L,CX-1100,CY-1100,2200,2200); return; }
 ctx.fillStyle=TH.star;
 for (const s of bgStars){ ctx.globalAlpha=.3+.6*Math.abs(Math.sin(t/1100+s.p)); const y=LAVA?((s.y-t*.03*(1+s.r))%H+H)%H:s.y; const d=s.r*2; ctx.fillRect(s.x-s.r,y-s.r,d,d); }
 ctx.globalAlpha=1;
@@ -615,9 +617,9 @@ function frame(){
 requestAnimationFrame(frame);
 const t=now(); if (t-lastFrame < 1000/FPS_CAP - 2) return; lastFrame=t;
 update();
-if (particles.length>260) particles.splice(0, particles.length-260);
+{ const cap=CALM?120:260; if (particles.length>cap) particles.splice(0, particles.length-cap); }
 ctx.setTransform(Q,0,0,Q,0,0);
-ctx.save(); if (shake>0) ctx.translate(rand(-1,1)*22*shake,rand(-1,1)*22*shake);
+ctx.save(); if (shake>0 && !CALM) ctx.translate(rand(-1,1)*22*shake,rand(-1,1)*22*shake);
 drawBG(t); drawArena(t);
 for (const b of balls) if (b.alive) drawBall(b,t);
 drawMeteorsFalling(t);
