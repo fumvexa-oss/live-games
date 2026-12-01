@@ -59,15 +59,23 @@ function handleEuler(user, m) {
   if (t.includes('gift')) {
     const g = d.giftDetails || d.gift || {}, x = d.extendedGiftInfo || {};
     const giftType = pick(g.giftType, g.type, d.giftType, 0);
-    if (+giftType === 1 && !d.repeatEnd) return;            // streak still running
+    let count = +pick(d.repeatCount, d.comboCount, 1);
+    if (+giftType === 1) {                                   // combo gift: print NOW, then add only the new ones
+      const u = d.user || {}, key = `${user}|${pick(u.userId, u.uniqueId, '')}|${pick(d.groupId, '')}|${pick(d.giftId, g.id, '')}`;
+      const sent = streaks.get(key); const before = sent ? sent.n : 0;
+      if (d.repeatEnd) streaks.delete(key); else streaks.set(key, { n: Math.max(before, count), t: Date.now() });
+      count = count - before; if (count <= 0) return;
+    }
     broadcast(user, { type: 'gift', ...who(d), giftName: pick(g.giftName, g.name, x.name, d.giftName, 'Gift'),
-      diamondCount: +pick(g.diamondCount, g.diamond_count, x.diamond_count, d.diamondCount, 1), repeatCount: +pick(d.repeatCount, d.comboCount, 1) });
+      diamondCount: +pick(g.diamondCount, g.diamond_count, x.diamond_count, d.diamondCount, 1), repeatCount: count });
   } else if (t.includes('chat')) broadcast(user, { type: 'chat', ...who(d), comment: pick(d.comment, d.content, '') });
   else if (t.includes('like')) broadcast(user, { type: 'like', ...who(d), likeCount: +pick(d.likeCount, d.count, 1), totalLikeCount: +pick(d.totalLikeCount, d.total, 0) });
   else if (t.includes('roomuserseq') || t.includes('viewer')) broadcast(user, { type: 'viewers', viewerCount: +pick(d.viewerCount, d.total, d.totalUser, d.onlineUserCount, 0) });
   else if (t.includes('social') || t.includes('follow')) broadcast(user, { type: 'follow', ...who(d) });
   else if (t.includes('control') && /end|3/.test(String(pick(d.action, '')))) status(user, 'LIVE ended');
 }
+const streaks = new Map();
+setInterval(() => { const old = Date.now() - 120000; for (const [k, v] of streaks) if (v.t < old) streaks.delete(k); }, 60000);
 function startTikTok(user) {
   const room = rooms.get(user);
   if (!room || room.started || !user) return;
