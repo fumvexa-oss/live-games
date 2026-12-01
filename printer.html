@@ -151,7 +151,12 @@ L.coins += coins;
 addMeter(coins, id);
 giftTimes.push(performance.now());
 checkCaptain();
-{ floatText(printer.x, printer.y-60, `🎁 ${Array.from(String(g.nickname||id)).slice(0,14).join("")} +${coins}`, coins>=99?'#ffd54a':'#5ef2ff'); beep(1319,.12,'triangle',.12); }
+beep(1319,.12,'triangle',.12);
+if (!cards.some(c=>c&&c.id===id)) { floatText(printer.x, printer.y-60, `🎁 ${Array.from(String(g.nickname||id)).slice(0,14).join("")} +${coins}`, coins>=99?'#ffd54a':'#5ef2ff'); }
+const mine = cards.find(c=>c && c.id===id);
+if (mine){ mine.total = L.coins; mine.giftName = g.giftName||mine.giftName; mine.flash = 1; mine.pop = 1;
+  floatText(slots[cards.indexOf(mine)].x+CW/2, slots[cards.indexOf(mine)].y+30, `+${coins} 🪙`, '#ffd54a');
+  if (tierOf(L.coins) <= mine.tier && !queue.find(j=>j.id===id)) { lastActivity = performance.now(); return; } }
 const q = queue.find(j=>j.id===id);
 if (q){ q.coins += coins; q.count += count; q.tier = tierOf(q.coins); if(g.giftName) q.giftName=g.giftName; return; }
 if (queue.length > 40){ const i = queue.findIndex(j=>j.tier===1); if(i>=0) queue.splice(i,1); }
