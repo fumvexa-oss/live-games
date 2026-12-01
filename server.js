@@ -7,7 +7,7 @@ const WebSocket = require('ws');
 const EULER_WS = process.env.EULER_WS || 'wss://ws.eulerstream.com';
 
 const PORT = process.env.PORT || 8787;
-const PAGES = { '/': 'index.html', '/arena': 'arena.html', '/printer': 'printer.html' };
+const PAGES = { '/': 'index.html', '/arena': 'arena.html', '/printer': 'arena.html', '/brawl': 'arena.html', '/gift-printer': 'printer.html' };
 const VERSION = process.env.RENDER_GIT_COMMIT || String(Date.now());
 // pages check /version and reload themselves after a new deploy
 const AUTO_RELOAD = `<script>(()=>{let v=null;setInterval(async()=>{try{const r=await fetch('/version',{cache:'no-store'});if(!r.ok)return;const t=(await r.text()).trim();if(v&&t&&t!==v)location.reload();if(t)v=t;}catch(e){}},20000);})();</script>`;

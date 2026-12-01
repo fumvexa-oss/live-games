@@ -41,6 +41,10 @@ max-width:97vw;background:rgba(12,8,30,.88);border:1px solid #3b2d6e;border-radi
 const cv=document.getElementById('c'), ctx=cv.getContext('2d');
 const W=1080, H=1920, CX=540, CY=1050, R0=440, RMIN=165;
 const params=new URLSearchParams(location.search);
+const LAVA = params.get('theme')==='lava' || location.pathname.startsWith('/printer') || location.pathname.startsWith('/brawl');
+const TH = LAVA ? {title:'FACE BRAWL', mark:'BRAWL', bg:['#3a0e08','#1c0604','#080202'], star:'#ffb07a', beam:'255,110,40', rim:['#6b2a14','#2a0c06'], floor:['#5a1a0a','#200805'], floorSp:'#7a2a0a', grid:'rgba(255,140,60,.12)', markC:'rgba(255,140,60,.07)', ring:['#ff7a1a','#ffab4a'], glow:'#ff5a1a', titleG:'#ffc78a', key:'fb_stats'}
+ : {title:'FACE ARENA', mark:'ARENA', bg:['#1d1046','#0d0726','#04020c'], star:'#cdbbff', beam:'120,80,255', rim:['#3a2f63','#140f2b'], floor:['#2a1d5e','#0e0a24'], floorSp:'#3a1d5e', grid:'rgba(140,110,255,.10)', markC:'rgba(160,130,255,.06)', ring:['#7c5cff','#8f73ff'], glow:'#7c5cff', titleG:'#c4b2ff', key:'fa_stats'};
+if (LAVA) document.title='Face Brawl';
 if (params.has('clean')) document.body.classList.add('clean');
 const WS_URL=params.get('ws')||(location.host&&location.protocol.startsWith('http') ? `${location.protocol==='https:'?'wss':'ws'}://${location.host}/ws?user=${encodeURIComponent(params.get('user')||'')}` : 'ws://localhost:8787');
 const LIKE_GOAL=+params.get('goal')||300;
@@ -93,8 +97,8 @@ if (n.includes('finger')||coins>=5) return 'shield';
 return 'heal';
 }
 const profiles=new Map();
-let saved={}; try{ saved=JSON.parse(localStorage.getItem('fa_stats')||'{}'); }catch(e){}
-const persist=()=>{ try{ localStorage.setItem('fa_stats',JSON.stringify(saved)); }catch(e){} };
+let saved={}; try{ saved=JSON.parse(localStorage.getItem(TH.key)||'{}'); }catch(e){}
+const persist=()=>{ try{ localStorage.setItem(TH.key,JSON.stringify(saved)); }catch(e){} };
 function makeSprite(p){
 const c=document.createElement('canvas'); c.width=c.height=160; const g=c.getContext('2d');
 g.beginPath(); g.arc(80,80,80,0,7); g.clip();
@@ -424,30 +428,30 @@ function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h
 function fitFont(txt,max,size,weight='900'){ let s=size; ctx.font=`${weight} ${s}px system-ui,sans-serif`; while(ctx.measureText(txt).width>max&&s>10){ s-=2; ctx.font=`${weight} ${s}px system-ui,sans-serif`; } }
 const bgStars=Array.from({length:110},()=>({x:rand(0,W),y:rand(0,H),r:rand(.5,2.2),p:rand(0,6)}));
 function drawBG(t){
-const g=ctx.createRadialGradient(CX,CY,50,CX,CY,1300); g.addColorStop(0,'#1d1046'); g.addColorStop(.5,'#0d0726'); g.addColorStop(1,'#04020c');
+const g=ctx.createRadialGradient(CX,CY,50,CX,CY,1300); g.addColorStop(0,TH.bg[0]); g.addColorStop(.5,TH.bg[1]); g.addColorStop(1,TH.bg[2]);
 ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
-for (const s of bgStars){ ctx.globalAlpha=.3+.6*Math.abs(Math.sin(t/1100+s.p)); ctx.fillStyle='#cdbbff'; ctx.beginPath(); ctx.arc(s.x,s.y,s.r,0,7); ctx.fill(); }
+for (const s of bgStars){ ctx.globalAlpha=.3+.6*Math.abs(Math.sin(t/1100+s.p)); ctx.fillStyle=TH.star; ctx.beginPath(); ctx.arc(s.x,LAVA?((s.y-t*.03*(1+s.r))%H+H)%H:s.y,s.r,0,7); ctx.fill(); }
 ctx.globalAlpha=1;
 ctx.save(); ctx.globalCompositeOperation='lighter';
 for (let i=0;i<4;i++){ const a=t/4000+i*Math.PI/2; const lg=ctx.createLinearGradient(CX,CY,CX+Math.cos(a)*1100,CY+Math.sin(a)*1100);
-lg.addColorStop(0,'rgba(120,80,255,.10)'); lg.addColorStop(1,'rgba(120,80,255,0)'); ctx.fillStyle=lg;
+lg.addColorStop(0,`rgba(${TH.beam},.10)`); lg.addColorStop(1,`rgba(${TH.beam},0)`); ctx.fillStyle=lg;
 ctx.beginPath(); ctx.moveTo(CX,CY); ctx.arc(CX,CY,1100,a-.12,a+.12); ctx.closePath(); ctx.fill(); }
 ctx.restore();
 }
 function drawArena(t){
 ctx.save(); ctx.shadowColor='rgba(0,0,0,.8)'; ctx.shadowBlur=60; ctx.shadowOffsetY=30;
-ctx.beginPath(); ctx.arc(CX,CY,R0+46,0,7); const pg=ctx.createLinearGradient(0,CY-R0,0,CY+R0); pg.addColorStop(0,'#3a2f63'); pg.addColorStop(1,'#140f2b'); ctx.fillStyle=pg; ctx.fill(); ctx.restore();
+ctx.beginPath(); ctx.arc(CX,CY,R0+46,0,7); const pg=ctx.createLinearGradient(0,CY-R0,0,CY+R0); pg.addColorStop(0,TH.rim[0]); pg.addColorStop(1,TH.rim[1]); ctx.fillStyle=pg; ctx.fill(); ctx.restore();
 ctx.save(); ctx.beginPath(); ctx.arc(CX,CY,R0,0,7); ctx.clip();
-const fg=ctx.createRadialGradient(CX,CY-120,40,CX,CY,R0); fg.addColorStop(0,special?'#3a1d5e':'#2a1d5e'); fg.addColorStop(1,'#0e0a24'); ctx.fillStyle=fg; ctx.fillRect(CX-R0,CY-R0,R0*2,R0*2);
-ctx.strokeStyle='rgba(140,110,255,.10)'; ctx.lineWidth=2;
+const fg=ctx.createRadialGradient(CX,CY-120,40,CX,CY,R0); fg.addColorStop(0,special?TH.floorSp:TH.floor[0]); fg.addColorStop(1,TH.floor[1]); ctx.fillStyle=fg; ctx.fillRect(CX-R0,CY-R0,R0*2,R0*2);
+ctx.strokeStyle=TH.grid; ctx.lineWidth=2;
 for (let r=60;r<R0;r+=60){ ctx.beginPath(); ctx.arc(CX,CY,r,0,7); ctx.stroke(); }
 for (let i=0;i<16;i++){ const a=i*Math.PI/8; ctx.beginPath(); ctx.moveTo(CX,CY); ctx.lineTo(CX+Math.cos(a)*R0,CY+Math.sin(a)*R0); ctx.stroke(); }
-ctx.font='900 150px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillStyle='rgba(160,130,255,.06)'; ctx.fillText('ARENA',CX,CY);
+ctx.font='900 150px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillStyle=TH.markC; ctx.fillText(TH.mark,CX,CY);
 if (arenaR<R0-1){ ctx.beginPath(); ctx.rect(CX-R0,CY-R0,R0*2,R0*2); ctx.arc(CX,CY,arenaR,0,7,true);
 ctx.fillStyle=`rgba(255,40,80,${.22+.08*Math.sin(t/150)})`; ctx.fill('evenodd'); }
 ctx.restore();
 const hot=arenaR<R0-1;
-ctx.save(); ctx.lineWidth=10; ctx.shadowBlur=30; ctx.shadowColor=hot?'#ff2d55':'#7c5cff'; ctx.strokeStyle=hot?'#ff4d6d':'#8f73ff';
+ctx.save(); ctx.lineWidth=10; ctx.shadowBlur=30; ctx.shadowColor=hot?'#ff2d55':TH.ring[0]; ctx.strokeStyle=hot?'#ff4d6d':TH.ring[1];
 ctx.beginPath(); ctx.arc(CX,CY,hot?arenaR:R0,0,7); ctx.stroke(); ctx.restore();
 for (let i=0;i<36;i++){ const a=i/36*Math.PI*2+t/3000, on=(i+Math.floor(t/120))%6===0;
 ctx.fillStyle=on?'#fff':'rgba(160,130,255,.6)'; ctx.beginPath(); ctx.arc(CX+Math.cos(a)*(R0+26),CY+Math.sin(a)*(R0+26),on?7:4,0,7); ctx.fill(); }
@@ -501,8 +505,8 @@ let topWins=0;
 const GIFT_ROWS=[['heal','shield','blades','wave'],['giant','blackhole','meteor','king']];
 function drawHUD(t){
 ctx.textAlign='center'; ctx.textBaseline='alphabetic';
-ctx.save(); ctx.font='900 100px system-ui'; ctx.shadowColor='#7c5cff'; ctx.shadowBlur=40;
-const g=ctx.createLinearGradient(0,190,0,280); g.addColorStop(0,'#ffffff'); g.addColorStop(1,'#c4b2ff'); ctx.fillStyle=g; ctx.fillText('FACE ARENA',W/2,274); ctx.restore();
+ctx.save(); ctx.font='900 100px system-ui'; ctx.shadowColor=TH.glow; ctx.shadowBlur=40;
+const g=ctx.createLinearGradient(0,190,0,280); g.addColorStop(0,'#ffffff'); g.addColorStop(1,TH.titleG); ctx.fillStyle=g; ctx.fillText(TH.title,W/2,274); ctx.restore();
 const free=[['💬 Comment = JOIN','#2c5cff'],['❤️ Like = SPEED + GOAL','#d63a6a']];
 ctx.font='800 25px system-ui'; let ws=free.map(c=>ctx.measureText(c[0]).width+36), tot=ws.reduce((a,b)=>a+b,0)+12, x=W/2-tot/2;
 free.forEach((c,i)=>{ rr(x,296,ws[i],42,21); ctx.fillStyle=c[1]; ctx.fill(); ctx.fillStyle='#fff'; ctx.fillText(c[0],x+ws[i]/2,326); x+=ws[i]+12; });
