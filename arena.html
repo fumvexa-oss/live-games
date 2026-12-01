@@ -40,7 +40,9 @@ max-width:97vw;background:rgba(12,8,30,.88);border:1px solid #3b2d6e;border-radi
 {
 const cv=document.getElementById('c'), ctx=cv.getContext('2d');
 const W=1080, H=1920, CX=540, CY=1050, R0=440, RMIN=165;
-const Q = Math.min(1, Math.max(.4, +(new URLSearchParams(location.search).get('q')) || .62));   // render scale: lower = smoother on phones
+const Q = Math.min(1, Math.max(.4, +(new URLSearchParams(location.search).get('q')) || .5));
+const FPS_CAP = +(new URLSearchParams(location.search).get('fps')) || 30;   // steady 30fps streams smoother than jumpy 60
+let lastFrame=0;   // render scale: lower = smoother on phones
 cv.width = Math.round(W*Q); cv.height = Math.round(H*Q);
 { const d = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype,'shadowBlur');
   Object.defineProperty(ctx,'shadowBlur',{get(){ return d.get.call(this); }, set(v){ d.set.call(this, v*Q*.5); }}); }
@@ -610,7 +612,8 @@ if (banner.sub){ const sy=banner.long?62:82; ctx.shadowBlur=0; fitFont(banner.su
 ctx.restore(); } }
 }
 function frame(){
-const t=now();
+requestAnimationFrame(frame);
+const t=now(); if (t-lastFrame < 1000/FPS_CAP - 2) return; lastFrame=t;
 update();
 if (particles.length>260) particles.splice(0, particles.length-260);
 ctx.setTransform(Q,0,0,Q,0,0);
@@ -620,7 +623,6 @@ for (const b of balls) if (b.alive) drawBall(b,t);
 drawMeteorsFalling(t);
 ctx.restore();
 drawHUD(t); drawFX(t);
-requestAnimationFrame(frame);
 }
 ticker='💬 Comment to join the next fight!';
 requestAnimationFrame(frame);
