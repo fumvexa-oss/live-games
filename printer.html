@@ -151,6 +151,7 @@ L.coins += coins;
 addMeter(coins, id);
 giftTimes.push(performance.now());
 checkCaptain();
+{ floatText(printer.x, printer.y-60, `🎁 ${Array.from(String(g.nickname||id)).slice(0,14).join("")} +${coins}`, coins>=99?'#ffd54a':'#5ef2ff'); beep(1319,.12,'triangle',.12); }
 const q = queue.find(j=>j.id===id);
 if (q){ q.coins += coins; q.count += count; q.tier = tierOf(q.coins); if(g.giftName) q.giftName=g.giftName; return; }
 if (queue.length > 40){ const i = queue.findIndex(j=>j.tier===1); if(i>=0) queue.splice(i,1); }
@@ -237,7 +238,7 @@ addEventListener('keydown', e=>{ if(e.key==='h'||e.key==='H') togglePanel(); });
 addEventListener('pointerdown', ()=>ac(), {once:true});
 async function moveTo(x,y,speed){
 const sx=printer.x, sy=printer.y, d=Math.hypot(x-sx,y-sy);
-const dur = Math.max(250, Math.min(900, d*0.9))/speed;
+const dur = Math.max(160, Math.min(450, d*0.45))/speed;
 await tween(dur, k=>{ const e=ease(k); printer.x=sx+(x-sx)*e; printer.y=sy+(y-sy)*e; });
 }
 function burst(x,y,n,colors){
@@ -255,11 +256,11 @@ const TCOL={4:['#5ef2ff','#7c5cff','#ff5ac8','#ffffff','#9dffb0'],5:['#ffd54a','
 async function heroPrint(job, i, s){
 const card=Object.assign({},job,{born:performance.now(),reveal:0,wipe:0,flash:0});
 hero={card,x:HX,y:HY,sc:HS,charge:0,t0:performance.now()}; banner=null;
-await moveTo(HOME.x, HOME.y, 1.5);
+await moveTo(HOME.x, HOME.y, 2);
 chargeSound(job.tier);
-await tween(1000, k=>{ dim=k*.78; hero.charge=k; });
-printer.printing=true; printSound(3.4);
-await tween(3400, k=>{ card.reveal=k; });
+await tween(600, k=>{ dim=k*.78; hero.charge=k; });
+printer.printing=true; printSound(2.2);
+await tween(2200, k=>{ card.reveal=k; });
 printer.printing=false; card.flash=1; boardFlash=1; shake=job.tier>=5?1.5:1;
 bigSound(job.tier);
 const cx=W/2, cy=HY+CH*HS/2;
@@ -291,11 +292,11 @@ burst(s.x+CW/2, s.y+CH/2, 24, ['#5ef2ff','#ffd54a','#fff']); beep(1175,.18,'tria
 lastActivity = performance.now(); return;
 }
 if (own>=0){ job.levelUp = true; }
-if (cards[i]){ const c=cards[i]; await tween(320/speed, k=>c.wipe=k); cards[i]=null; }
+if (cards[i]){ const c=cards[i]; await tween(180/speed, k=>c.wipe=k); cards[i]=null; }
 await moveTo(s.x+CW/2, s.y, speed);
 const card = Object.assign({}, job, {born: performance.now(), reveal:0, wipe:0, flash:0});
 cards[i] = card; printer.printing = true;
-const dur = (job.tier>=3 ? 2300 : 1500)/speed;
+const dur = (job.tier>=3 ? 1400 : 850)/speed;
 printSound(dur/1000);
 await tween(dur, k=>{
 card.reveal = k; printer.y = s.y + k*CH;
@@ -313,7 +314,7 @@ lastActivity = performance.now();
 for(;;){
 if (queue.length){ await printJob(queue.shift()); }
 else {
-if (performance.now()-lastActivity > 1500 && Math.hypot(printer.x-HOME.x, printer.y-HOME.y)>2){ await moveTo(HOME.x, HOME.y, 1); }
+if (performance.now()-lastActivity > 4000 && Math.hypot(printer.x-HOME.x, printer.y-HOME.y)>2){ await moveTo(HOME.x, HOME.y, 1); }
 await sleep(80);
 }
 }
