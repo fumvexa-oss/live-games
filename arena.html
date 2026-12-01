@@ -115,7 +115,7 @@ let p=profiles.get(id);
 if (!p){
 let h=0; for (const ch of id) h=(h*31+ch.charCodeAt(0))%360;
 const st=saved[id]||{};
-p={id, name:Array.from(String(m.nickname||m.uniqueId)).slice(0,14).join(''), hue:h, emoji:m._emoji, img:null, wins:st.w||0, streak:0, seen:now()};
+p={id, name:(m._bot?'🤖 ':'')+Array.from(String(m.nickname||m.uniqueId)).slice(0,14).join(''), hue:h, emoji:m._emoji, img:null, wins:m._bot?0:(st.w||0), streak:0, seen:now(), bot:!!m._bot};
 makeSprite(p);
 if (m.profilePictureUrl){ const im=new Image(); im.referrerPolicy='no-referrer'; im.onload=()=>{ p.img=im; makeSprite(p); }; im.src=m.profilePictureUrl; }
 profiles.set(id,p);
@@ -281,6 +281,18 @@ document.getElementById('toggle').onclick=togglePanel;
 addEventListener('keydown',e=>{ if(e.key==='h'||e.key==='H') togglePanel(); });
 addEventListener('pointerdown',()=>ac(),{once:true});
 const LOBBY_S=12;
+const BOT_FILL = params.has('bots') ? Math.max(0, +params.get('bots')||0) : 8;
+const CPU=['Nova','Blitz','Rocky','Zap','Pixel','Turbo','Comet','Bolt','Ziggy','Dash','Echo','Rex'];
+const CPU_EMO=['🤖','👾','🦾','🛸','⚙️','🎯','💥','🚀','🌀','⚡','🔩','🧲'];
+let cpuN=0, botTimer=0;
+function addBot(){ const i=cpuN++%CPU.length; const p=getProfile({uniqueId:'cpu_'+CPU[i].toLowerCase(), nickname:CPU[i], _emoji:CPU_EMO[i], _bot:true}); return p && spawnBall(p,true); }
+function manageBots(dt){
+if (!BOT_FILL || phase!=='lobby') return;
+botTimer-=dt; if (botTimer>0) return; botTimer=rand(.8,1.6);
+const real=balls.filter(b=>!b.p.bot).length, bots=balls.filter(b=>b.p.bot);
+if (balls.length<BOT_FILL) addBot();
+else if (bots.length && real+bots.length>BOT_FILL+2){ const b=bots[0]; balls=balls.filter(x=>x!==b); roster.delete(b.p.id); burst(b.x,b.y,10,'#8a8fb0',40,160); }
+}
 let lastBeep=-1;
 function applySpecial(b){
 if (special==='blades') b.blades=999;
@@ -296,7 +308,7 @@ function endRound(w){
 phase='winner'; phaseT=now(); winner=w;
 const played=balls.map(b=>b.p);
 for (const p of played) if (!w || p!==w.p) p.streak=0;
-if (w){ w.p.wins++; w.p.streak++; saved[w.p.id]={w:w.p.wins}; persist(); sWin(); ticker=`🏆 ${w.p.name} wins round ${round}!`; }
+if (w){ w.p.wins++; w.p.streak++; if (!w.p.bot){ saved[w.p.id]={w:w.p.wins}; persist(); } sWin(); ticker = w.p.bot ? `🤖 A bot won round ${round} — comment to beat the bots!` : `🏆 ${w.p.name} wins round ${round}!`; }
 else ticker='Nobody survived!';
 const mvp=[...balls].sort((a,b)=>b.kills-a.kills)[0];
 recap = mvp && mvp.kills>0 ? `⚔ MVP: ${mvp.p.name} (${mvp.kills} KOs)` : '';
@@ -313,6 +325,7 @@ lastBeep=-1; ticker = special ? `✨ SPECIAL ROUND: ${SPECIALS[special].name}` :
 let lastT=now();
 function update(){
 const t=now(); let dt=Math.min(.033,(t-lastT)/1000); lastT=t;
+manageBots(dt);
 if (auto){ autoT-=dt; if (autoT<=0){ autoT=rand(.4,1.1);
 const r=Math.random();
 if ((phase==='lobby'&&balls.length<14&&r<.6)||(phase==='fight'&&r<.06&&now()-fightStart<25000)) TESTS.join();
@@ -477,7 +490,7 @@ if (b.king>0 || (b.p.wins>0 && b.p.wins===topWins)){ ctx.font=`${Math.round(r*.9
 for (const o of balls) if (o.alive && o.revenge===b){ ctx.font='34px serif'; ctx.fillText('🎯',b.x+r*.8,b.y-r*.8); break; }
 ctx.font='800 25px system-ui'; ctx.lineWidth=5; ctx.strokeStyle='rgba(0,0,0,.8)';
 const label=b.p.name+(b.p.streak>=2?` 🔥${b.p.streak}`:'')+(b.kills?` ⚔${b.kills}`:'');
-const ly=b.y+r+(phase==='lobby'?16:26), lw=Math.max(170, r*3.4); ctx.strokeText(label,b.x,ly,lw); ctx.fillStyle='#fff'; ctx.fillText(label,b.x,ly,lw);
+const ly=b.y+r+(phase==='lobby'?16:26), lw=Math.max(170, r*3.4); ctx.strokeText(label,b.x,ly,lw); ctx.fillStyle=b.p.bot?'#b8bfe0':'#fff'; ctx.fillText(label,b.x,ly,lw);
 if (b.p.say && t-b.p.say.t<3500){ const k=(t-b.p.say.t)/3500, al=k>.8?(1-k)/.2:1, txt=b.p.say.text;
 ctx.save(); ctx.globalAlpha=al; ctx.font='800 24px system-ui'; const tw=Math.min(300, ctx.measureText(txt).width)+28, by=b.y-r-(b.king>0||(b.p.wins>0&&b.p.wins===topWins)?78:30)-34;
 rr(b.x-tw/2, by-22, tw, 44, 18); ctx.fillStyle='rgba(255,255,255,.95)'; ctx.fill();
@@ -515,8 +528,8 @@ if (phase==='lobby'){ const left=LOBBY_S-(t-phaseT)/1000;
 if (balls.length>=2 && left<=3.5){ ctx.save(); ctx.font='900 220px system-ui'; ctx.textBaseline='middle'; ctx.globalAlpha=.9; ctx.lineWidth=14; ctx.strokeStyle='#1b0f3d';
 const n=Math.max(1,Math.ceil(left)); ctx.strokeText(n,CX,CY); ctx.fillStyle='#fff'; ctx.fillText(n,CX,CY); ctx.restore(); }
 else { ctx.save(); ctx.globalAlpha=.85+.15*Math.sin(t/300); ctx.textBaseline='middle'; ctx.lineWidth=10; ctx.strokeStyle='#1b0f3d';
-const txt=special?`✨ ${SPECIALS[special].name} ✨`:'COMMENT TO JOIN!'; fitFont(txt,1000,64); ctx.strokeText(txt,CX,CY+R0+105); ctx.fillStyle=special?'#ffd54a':'#5ef2ff'; ctx.fillText(txt,CX,CY+R0+105); ctx.restore(); } }
-const top=[...profiles.values()].filter(p=>p.wins>0).sort((a,b)=>b.wins-a.wins).slice(0,3);
+const realN=balls.filter(b=>!b.p.bot).length; const txt=special?`✨ ${SPECIALS[special].name} ✨`:(BOT_FILL&&realN===0?'COMMENT TO FIGHT THE BOTS!':'COMMENT TO JOIN!'); fitFont(txt,1000,64); ctx.strokeText(txt,CX,CY+R0+105); ctx.fillStyle=special?'#ffd54a':'#5ef2ff'; ctx.fillText(txt,CX,CY+R0+105); ctx.restore(); } }
+const top=[...profiles.values()].filter(p=>p.wins>0&&!p.bot).sort((a,b)=>b.wins-a.wins).slice(0,3);
 topWins=top.length?top[0].wins:0;
 if (top.length){ const txt='👑 '+top.map(p=>`${p.name} ${p.wins}W`).join('   '); ctx.fillStyle='rgba(255,255,255,.85)'; fitFont(txt,960,28,'800'); ctx.textBaseline='alphabetic'; ctx.fillText(txt,W/2,CY+R0+(phase==='lobby'?180:100),1000); }
 { const fy=1800, fmt=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?(n/1e3).toFixed(1)+'K':String(n);
@@ -558,7 +571,7 @@ ctx.fillText(`⚔ ${winner.kills} KOs  ·  🏆 ${winner.p.wins} win${winner.p.w
 if (winner.p.streak>=2){ ctx.fillStyle='#ff9f43'; ctx.font='800 34px system-ui'; ctx.fillText(`🎯 BOUNTY on ${winner.p.name} next round!`,CX,CY+360); }
 } else { ctx.font='900 100px system-ui'; ctx.fillStyle='#fff'; ctx.fillText('NO SURVIVORS!',CX,CY); }
 if (recap){ ctx.fillStyle='#7dffb0'; fitFont(recap,900,34,'800'); ctx.fillText(recap,CX,CY+412); }
-ctx.font='800 32px system-ui'; ctx.fillStyle='rgba(255,255,255,.75)'; ctx.fillText('Next fight soon — comment to join!',CX,CY+470);
+ctx.font='800 32px system-ui'; ctx.fillStyle='rgba(255,255,255,.75)'; ctx.fillText(winner&&winner.p.bot?'🤖 The bots won — comment to beat them next round!':'Next fight soon — comment to join!',CX,CY+470,1000);
 ctx.restore();
 }
 for (const p of particles){ if (!p.conf) continue; ctx.globalAlpha=clamp(p.life*1.5,0,1); ctx.fillStyle=p.c; ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(p.rot); ctx.fillRect(-p.s,-p.s/2,p.s*2,p.s); ctx.restore(); }
